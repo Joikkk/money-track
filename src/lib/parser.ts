@@ -325,7 +325,7 @@ function matchCategory(
     };
   }
 
-  // Fallback for income -> Pemasukan
+  // Fallback for income -> Pemasukan if present, else Tanpa Kategori
   if (type === 'income') {
     const pemasukan = activeCategories.find(
       (c) => c.name.toLowerCase() === 'pemasukan'
@@ -340,10 +340,11 @@ function matchCategory(
     }
   }
 
-  // Unknown category -> default to Lainnya, mark unknown so Preview Card appears
+  // Unknown category -> default to "Tanpa Kategori" (fallback), mark unknown so Preview Card appears
   const fallback =
-    activeCategories.find((c) => c.is_default) ??
+    activeCategories.find((c) => c.name.toLowerCase() === 'tanpa kategori') ??
     activeCategories.find((c) => c.name.toLowerCase() === 'lainnya') ??
+    activeCategories.find((c) => c.is_default) ??
     activeCategories[0] ??
     null;
 

@@ -15,7 +15,12 @@ import { useWorkspace } from './WorkspaceProvider';
 export function KeywordEditorSection() {
   const { data, todayWib, refresh, showToast } = useWorkspace();
   const activeCategories = useMemo(
-    () => (data?.categories ?? []).filter((c) => !c.archived_at && !c.is_default),
+    () =>
+      (data?.categories ?? []).filter(
+        (c) =>
+          !c.archived_at &&
+          !['tanpa kategori', 'lainnya'].includes(c.name.trim().toLowerCase())
+      ),
     [data?.categories]
   );
 

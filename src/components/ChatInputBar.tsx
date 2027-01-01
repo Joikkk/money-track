@@ -1,8 +1,13 @@
 'use client';
 
-import { useMemo, useState, type KeyboardEvent } from 'react';
+import { useMemo, useState, type FormEvent, type KeyboardEvent } from 'react';
 import { AlertCircle, Plus, SendHorizontal, Sparkles } from 'lucide-react';
-import { insertTransactions, upsertCategoryKeyword } from '@/lib/db';
+import {
+  getFallbackCategory,
+  insertTransactions,
+  resolveAuthenticatedUserId,
+  upsertCategoryKeyword,
+} from '@/lib/db';
 import { formatShortDateId } from '@/lib/date';
 import { formatRupiah } from '@/lib/format';
 import { parseChatInput } from '@/lib/parser';
@@ -23,7 +28,7 @@ const QUICK_CHIPS = [
   'Makan 50rb qris',
   'Kopi 25k',
   'Parkir 5k cash',
-  '+Gaji 5jt',
+  'Bayar kost 1.5jt',
 ] as const;
 
 function suggestKeyword(description: string): string {
@@ -41,44 +46,64 @@ export function ChatInputBar({ onOpenManual }: ChatInputBarProps) {
   const [submitting, setSubmitting] = useState(false);
   const [drafts, setDrafts] = useState<PreviewDraft[] | null>(null);
 
-  const activeCategories = (data?.categories ?? []).filter((c) => !c.archived_at);
+  const activeCategories = useMemo(
+    () => (data?.categories ?? []).filter((c) => !c.archived_at),
+    [data?.categories]
+  );
+
+  const fallbackCategory = useMemo(
+    () => getFallbackCategory(activeCategories),
+    [activeCategories]
+  );
 
   const liveHint = useMemo(() => {
-    if (!data || !input.trim() || drafts) return null;
-    const res = parseChatInput(input, data.categories, data.keywords, todayWib);
+    if (!input.trim() || drafts) return null;
+    const res = parseChatInput(
+      input,
+      data?.categories ?? [],
+      data?.keywords ?? [],
+      todayWib
+    );
     if (res.items.length === 0) return null;
     if (res.items.length === 1) {
       const it = res.items[0];
       if (!it.amount) return 'Tambahkan nominal agar bisa disimpan';
       return res.canAutoSave
         ? `${it.categoryName ?? 'Pindah Dana'} · ${formatRupiah(it.amount)}`
-        : 'Kategori baru — akan muncul pratinjau';
+        : `${it.categoryName ?? 'Tanpa Kategori'} — pratinjau sebelum simpan`;
     }
     return `${res.items.length} item siap diproses`;
   }, [data, input, drafts, todayWib]);
 
   async function handleParseAndSubmit() {
     const trimmed = input.trim();
-    if (!trimmed || !data || submitting) return;
+    if (!trimmed || submitting) return;
 
-    const result = parseChatInput(trimmed, data.categories, data.keywords, todayWib);
+    const categories = data?.categories ?? [];
+    const keywords = data?.keywords ?? [];
+    const result = parseChatInput(trimmed, categories, keywords, todayWib);
     if (result.items.length === 0) return;
 
     if (result.canAutoSave) {
       setSubmitting(true);
       try {
+        const uid = await resolveAuthenticatedUserId(data?.userId);
         const inserted = await insertTransactions(
-          data.userId,
+          uid,
           result.items.map((item) => ({
             type: item.type,
             amount: item.amount!,
             description: item.description,
             raw_input: item.rawInput,
-            category_id: item.categoryId,
+            category_id:
+              item.type === 'pindah_dana'
+                ? null
+                : item.categoryId ?? fallbackCategory?.id ?? null,
             payment_method: item.paymentMethod,
             tx_date: item.txDate,
             split_group_id: item.splitGroupId,
-          }))
+          })),
+          fallbackCategory?.id ?? null
         );
         setInput('');
         await refresh();
@@ -106,6 +131,14 @@ export function ChatInputBar({ onOpenManual }: ChatInputBarProps) {
     setDrafts(
       result.items.map((item) => ({
         ...item,
+        categoryId:
+          item.type === 'pindah_dana'
+            ? null
+            : item.categoryId ?? fallbackCategory?.id ?? null,
+        categoryName:
+          item.type === 'pindah_dana'
+            ? null
+            : item.categoryName ?? fallbackCategory?.name ?? 'Tanpa Kategori',
         amountInput: item.amount ? String(item.amount) : '',
         saveKeyword: false,
         keywordText: suggestKeyword(item.description),
@@ -134,26 +167,32 @@ export function ChatInputBar({ onOpenManual }: ChatInputBarProps) {
     drafts.every((d) => d.amount !== null && d.amount > 0 && !d.validationError);
 
   async function handleConfirmDrafts() {
-    if (!drafts || !data || !canConfirmDrafts || submitting) return;
+    if (!drafts || !canConfirmDrafts || submitting) return;
     setSubmitting(true);
     try {
+      const uid = await resolveAuthenticatedUserId(data?.userId);
       const inserted = await insertTransactions(
-        data.userId,
+        uid,
         drafts.map((d) => ({
           type: d.type,
           amount: d.amount!,
           description: d.description,
           raw_input: d.rawInput,
-          category_id: d.type === 'pindah_dana' ? null : d.categoryId,
+          category_id:
+            d.type === 'pindah_dana'
+              ? null
+              : d.categoryId || fallbackCategory?.id || null,
           payment_method: d.type === 'pindah_dana' ? null : d.paymentMethod,
           tx_date: d.txDate,
           split_group_id: d.splitGroupId,
-        }))
+        })),
+        fallbackCategory?.id ?? null
       );
 
       for (const d of drafts) {
-        if (d.saveKeyword && d.categoryId && d.keywordText.trim()) {
-          await upsertCategoryKeyword(data.userId, d.categoryId, d.keywordText.trim(), 0);
+        const targetCatId = d.categoryId || fallbackCategory?.id;
+        if (d.saveKeyword && targetCatId && d.keywordText.trim()) {
+          await upsertCategoryKeyword(uid, targetCatId, d.keywordText.trim(), 0);
         }
       }
 
@@ -176,10 +215,16 @@ export function ChatInputBar({ onOpenManual }: ChatInputBarProps) {
     }
   }
 
+  function handleFormSubmit(e: FormEvent) {
+    e.preventDefault();
+    void handleParseAndSubmit();
+  }
+
   function handleKeyDown(e: KeyboardEvent<HTMLTextAreaElement>) {
+    if (e.nativeEvent.isComposing) return;
     if (e.key === 'Enter' && !e.shiftKey) {
       e.preventDefault();
-      handleParseAndSubmit();
+      void handleParseAndSubmit();
     }
   }
 
@@ -260,17 +305,21 @@ export function ChatInputBar({ onOpenManual }: ChatInputBarProps) {
                       </label>
                       <select
                         id={`cat-${item.tempId}`}
-                        value={item.categoryId ?? ''}
+                        value={item.categoryId ?? fallbackCategory?.id ?? ''}
                         onChange={(e) =>
                           updateDraft(item.tempId, { categoryId: e.target.value })
                         }
                         className="h-11 flex-1 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3 text-xs font-medium text-[var(--ink-primary)]"
                       >
-                        {activeCategories.map((c) => (
-                          <option key={c.id} value={c.id}>
-                            {c.name}
-                          </option>
-                        ))}
+                        {activeCategories.length === 0 ? (
+                          <option value="">Tanpa Kategori</option>
+                        ) : (
+                          activeCategories.map((c) => (
+                            <option key={c.id} value={c.id}>
+                              {c.name}
+                            </option>
+                          ))
+                        )}
                       </select>
                     </div>
 
@@ -318,7 +367,7 @@ export function ChatInputBar({ onOpenManual }: ChatInputBarProps) {
             <button
               type="button"
               disabled={!canConfirmDrafts || submitting}
-              onClick={handleConfirmDrafts}
+              onClick={() => void handleConfirmDrafts()}
               className="h-11 rounded-xl bg-[var(--accent-primary)] px-5 text-xs font-semibold text-[var(--accent-on-primary)] hover:bg-[var(--accent-primary-hover)] disabled:cursor-not-allowed disabled:opacity-55"
             >
               {submitting ? 'Menyimpan...' : 'Simpan'}
@@ -349,7 +398,10 @@ export function ChatInputBar({ onOpenManual }: ChatInputBarProps) {
         </div>
       )}
 
-      <div className="flex items-end gap-2 rounded-2xl border border-[var(--border-strong)] bg-[var(--bg-surface)] p-2 shadow-sm">
+      <form
+        onSubmit={handleFormSubmit}
+        className="flex items-end gap-2 rounded-2xl border border-[var(--border-strong)] bg-[var(--bg-surface)] p-2 shadow-sm"
+      >
         <button
           type="button"
           onClick={onOpenManual}
@@ -365,21 +417,21 @@ export function ChatInputBar({ onOpenManual }: ChatInputBarProps) {
           value={input}
           onChange={(e) => setInput(e.target.value)}
           onKeyDown={handleKeyDown}
+          enterKeyHint="send"
           aria-label="Catat transaksi cepat"
           placeholder='Tulis cepat: "Makan 50rb qris"'
           className="max-h-28 min-h-12 flex-1 resize-none bg-transparent py-3 text-sm text-[var(--ink-primary)] placeholder:text-[var(--ink-muted)] focus:outline-none"
         />
 
         <button
-          type="button"
+          type="submit"
           disabled={!input.trim() || submitting}
-          onClick={handleParseAndSubmit}
           aria-label="Kirim transaksi"
           className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-[var(--accent-primary)] text-[var(--accent-on-primary)] transition-colors hover:bg-[var(--accent-primary-hover)] disabled:cursor-not-allowed disabled:opacity-45"
         >
           <SendHorizontal className="h-4 w-4" aria-hidden="true" />
         </button>
-      </div>
+      </form>
     </div>
   );
 }

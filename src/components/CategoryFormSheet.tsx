@@ -45,7 +45,7 @@ export function CategoryFormSheet({
 
   const isSystemProtected = Boolean(
     editingCategory &&
-      (editingCategory.is_default || editingCategory.name.toLowerCase() === 'pemasukan')
+      ['tanpa kategori', 'lainnya', 'pemasukan'].includes(editingCategory.name.trim().toLowerCase())
   );
 
   useEffect(() => {
@@ -99,7 +99,7 @@ export function CategoryFormSheet({
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
-    if (!data) return;
+    if (saving) return;
 
     const trimmed = name.trim();
     if (!trimmed) {
@@ -107,7 +107,8 @@ export function CategoryFormSheet({
       return;
     }
 
-    const dupActive = data.categories.find(
+    const existingCategories = data?.categories ?? [];
+    const dupActive = existingCategories.find(
       (c) =>
         !c.archived_at &&
         c.id !== editingCategory?.id &&
@@ -127,13 +128,13 @@ export function CategoryFormSheet({
     setError(null);
     try {
       const saved = await saveCategory({
-        userId: data.userId,
+        userId: data?.userId,
         existingId: editingCategory?.id,
         name: isSystemProtected && editingCategory ? editingCategory.name : trimmed,
         color,
         isFixed,
         initialKeywords: editingCategory ? undefined : parsedKeywords,
-        existingCategories: data.categories,
+        existingCategories,
       });
       await refresh();
       showToast({
@@ -161,7 +162,7 @@ export function CategoryFormSheet({
           : 'Langsung tersedia untuk budget dan deteksi chat.'
       }
     >
-      <form onSubmit={handleSubmit} className="space-y-4">
+      <form onSubmit={handleSubmit} noValidate className="space-y-4">
         <div>
           <label htmlFor="cat-name" className="mb-1.5 block text-xs font-medium text-[var(--ink-secondary)]">
             Nama kategori

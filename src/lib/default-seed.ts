@@ -1,0 +1,217 @@
+export interface DefaultKeywordSeed {
+  keyword: string;
+  priority: number;
+}
+
+export interface DefaultCategorySeed {
+  name: string;
+  color: string;
+  is_default: boolean;
+  is_fixed: boolean;
+  keywords: DefaultKeywordSeed[];
+}
+
+export const FALLBACK_CATEGORY_NAME = 'Tanpa Kategori';
+
+export const DEFAULT_CATEGORIES_SEED: DefaultCategorySeed[] = [
+  {
+    name: 'Makanan & Minuman',
+    color: '#F97316',
+    is_default: true,
+    is_fixed: false,
+    keywords: [
+      { keyword: 'makan', priority: 0 },
+      { keyword: 'nasi goreng', priority: 5 },
+      { keyword: 'nasgor', priority: 0 },
+      { keyword: 'ayam', priority: 0 },
+      { keyword: 'geprek', priority: 0 },
+      { keyword: 'soto', priority: 0 },
+      { keyword: 'kopken', priority: 0 },
+      { keyword: 'fore', priority: 0 },
+      { keyword: 'kopi', priority: 0 },
+      { keyword: 'warteg', priority: 0 },
+      { keyword: 'kantin', priority: 0 },
+      { keyword: 'padang', priority: 0 },
+      { keyword: 'gembus', priority: 0 },
+      { keyword: 'lawoek', priority: 0 },
+      { keyword: 'salad', priority: 0 },
+      { keyword: 'mcd', priority: 0 },
+      { keyword: 'black shokuni', priority: 5 },
+      { keyword: 'pondok pelangi', priority: 5 },
+      { keyword: 'seiindoensia', priority: 0 },
+      { keyword: 'obihiro', priority: 0 },
+      { keyword: 'brownline', priority: 0 },
+      { keyword: 'gegeran', priority: 0 },
+    ],
+  },
+  {
+    name: 'Rumah',
+    color: '#EAB308',
+    is_default: false,
+    is_fixed: true,
+    keywords: [
+      { keyword: 'kost', priority: 0 },
+      { keyword: 'bayar kost', priority: 5 },
+      { keyword: 'laundry', priority: 0 },
+      { keyword: 'pewangi', priority: 0 },
+      { keyword: 'push vape', priority: 5 },
+      { keyword: 'astro', priority: 0 },
+    ],
+  },
+  {
+    name: 'Transportasi',
+    color: '#14B8A6',
+    is_default: false,
+    is_fixed: false,
+    keywords: [
+      { keyword: 'grab', priority: 0 },
+      { keyword: 'gojek', priority: 0 },
+      { keyword: 'mrt', priority: 0 },
+      { keyword: 'flazz', priority: 0 },
+      { keyword: 'parkir', priority: 0 },
+      { keyword: 'bensin', priority: 0 },
+      { keyword: 'oli', priority: 0 },
+      { keyword: 'baterai', priority: 0 },
+      { keyword: 'mobil', priority: 0 },
+      { keyword: 'motor', priority: 0 },
+      { keyword: 'alsut', priority: 0 },
+      { keyword: 'allo', priority: 0 },
+      { keyword: 'umn', priority: 0 },
+    ],
+  },
+  {
+    name: 'Tagihan & Utilitas',
+    color: '#6366F1',
+    is_default: false,
+    is_fixed: true,
+    keywords: [
+      { keyword: 'listrik', priority: 0 },
+      { keyword: 'token', priority: 0 },
+      { keyword: 'isi token', priority: 5 },
+      { keyword: 'kuota', priority: 0 },
+      { keyword: 'internet', priority: 0 },
+      { keyword: 'wifi', priority: 0 },
+    ],
+  },
+  {
+    name: 'Belanja',
+    color: '#EC4899',
+    is_default: false,
+    is_fixed: false,
+    keywords: [
+      { keyword: 'jas hujan', priority: 3 },
+      { keyword: 'kaos kaki', priority: 3 },
+      { keyword: 'kolor', priority: -1 },
+      { keyword: 'baju', priority: -1 },
+      { keyword: 'shopee', priority: -1 },
+      { keyword: 'bunga', priority: -1 },
+      { keyword: 'wisuda', priority: -1 },
+      { keyword: 'resign', priority: -1 },
+    ],
+  },
+  {
+    name: 'Hiburan',
+    color: '#A855F7',
+    is_default: false,
+    is_fixed: false,
+    keywords: [
+      { keyword: 'spotify', priority: 0 },
+      { keyword: 'xxi', priority: 0 },
+      { keyword: 'google pro', priority: 5 },
+      { keyword: 'vip', priority: 0 },
+      { keyword: 'grab unlimited', priority: 10 },
+      { keyword: 'ultah', priority: 0 },
+      { keyword: 'photobooth', priority: 0 },
+      { keyword: 'odesey', priority: 0 },
+      { keyword: 'maxima', priority: 0 },
+      { keyword: 'prj', priority: 0 },
+      { keyword: 'moana', priority: 0 },
+      { keyword: 'game', priority: 0 },
+    ],
+  },
+  {
+    name: 'Belanja Harian',
+    color: '#22C55E',
+    is_default: false,
+    is_fixed: false,
+    keywords: [
+      { keyword: 'indomaret', priority: 0 },
+      { keyword: 'groceries', priority: 0 },
+    ],
+  },
+  {
+    name: 'Elektronik',
+    color: '#0EA5E9',
+    is_default: false,
+    is_fixed: false,
+    keywords: [
+      { keyword: 'charger', priority: 0 },
+      { keyword: 'kabel', priority: 0 },
+      { keyword: 'case', priority: 0 },
+      { keyword: 'hp', priority: 0 },
+      { keyword: 'anti gores', priority: 5 },
+      { keyword: 'strap', priority: 0 },
+      { keyword: 'huawei', priority: 0 },
+      { keyword: 'band', priority: 0 },
+      { keyword: 'dehumidifire', priority: 0 },
+      { keyword: 'warnet', priority: 0 },
+    ],
+  },
+  {
+    name: 'Olahraga',
+    color: '#10B981',
+    is_default: false,
+    is_fixed: false,
+    keywords: [
+      { keyword: 'badminton', priority: 0 },
+      { keyword: 'lapangan badminton', priority: 5 },
+      { keyword: 'sepeda', priority: 0 },
+      { keyword: 'gbk', priority: 0 },
+    ],
+  },
+  {
+    name: 'Perjalanan',
+    color: '#06B6D4',
+    is_default: false,
+    is_fixed: false,
+    keywords: [
+      { keyword: 'tiket', priority: 0 },
+      { keyword: 'hotel', priority: 0 },
+      { keyword: 'pesawat', priority: 0 },
+      { keyword: 'kereta', priority: 0 },
+      { keyword: 'travel', priority: 0 },
+      { keyword: 'penginapan', priority: 0 },
+    ],
+  },
+  {
+    name: 'Kesehatan',
+    color: '#EF4444',
+    is_default: false,
+    is_fixed: false,
+    keywords: [
+      { keyword: 'imboost', priority: 0 },
+      { keyword: 'obat', priority: 0 },
+      { keyword: 'vitamin', priority: 0 },
+    ],
+  },
+  {
+    name: 'Kecantikan',
+    color: '#F43F5E',
+    is_default: false,
+    is_fixed: false,
+    keywords: [
+      { keyword: 'potong rambut', priority: 5 },
+      { keyword: 'skincare', priority: 0 },
+      { keyword: 'creatine', priority: 0 },
+      { keyword: 'stevia', priority: 0 },
+      { keyword: 'sikat gigi', priority: 5 },
+    ],
+  },
+  {
+    name: FALLBACK_CATEGORY_NAME,
+    color: '#64748B',
+    is_default: true,
+    is_fixed: false,
+    keywords: [],
+  },
+];

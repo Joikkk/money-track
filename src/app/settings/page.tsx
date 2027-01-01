@@ -202,7 +202,9 @@ export default function SettingsPage() {
 
           <div className="divide-y divide-[var(--border-subtle)]">
             {activeCategories.map((cat) => {
-              const isSystem = cat.is_default || cat.name.toLowerCase() === 'pemasukan';
+              const isSystem = ['tanpa kategori', 'lainnya', 'pemasukan'].includes(
+                cat.name.trim().toLowerCase()
+              );
               const kwCount = keywordCountByCat.get(cat.id) ?? 0;
               return (
                 <div

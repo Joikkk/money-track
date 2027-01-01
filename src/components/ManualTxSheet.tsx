@@ -1,7 +1,11 @@
 'use client';
 
-import { useEffect, useState, type FormEvent } from 'react';
-import { insertTransactions } from '@/lib/db';
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import {
+  getFallbackCategory,
+  insertTransactions,
+  resolveAuthenticatedUserId,
+} from '@/lib/db';
 import {
   PAYMENT_METHODS,
   TRANSACTION_TYPES,
@@ -19,7 +23,10 @@ interface ManualTxSheetProps {
 
 export function ManualTxSheet({ open, onClose }: ManualTxSheetProps) {
   const { data, todayWib, refresh, showToast } = useWorkspace();
-  const activeCategories = (data?.categories ?? []).filter((c) => !c.archived_at);
+  const activeCategories = useMemo(
+    () => (data?.categories ?? []).filter((c) => !c.archived_at),
+    [data?.categories]
+  );
 
   const [type, setType] = useState<TransactionType>('expense');
   const [amountStr, setAmountStr] = useState('');
@@ -39,15 +46,26 @@ export function ManualTxSheet({ open, onClose }: ManualTxSheetProps) {
     setPaymentMethod('');
     setError(null);
     const defaultCat =
-      activeCategories.find((c) => !c.is_default && c.name !== 'Pemasukan') ??
+      activeCategories.find((c) => c.name.toLowerCase() === 'makanan & minuman') ??
+      getFallbackCategory(activeCategories) ??
       activeCategories[0];
     setCategoryId(defaultCat?.id ?? '');
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, todayWib]);
 
+  // Keep categoryId populated if categories arrive asynchronously after sheet opens
+  useEffect(() => {
+    if (!open || categoryId || activeCategories.length === 0) return;
+    const defaultCat =
+      activeCategories.find((c) => c.name.toLowerCase() === 'makanan & minuman') ??
+      getFallbackCategory(activeCategories) ??
+      activeCategories[0];
+    if (defaultCat) setCategoryId(defaultCat.id);
+  }, [open, categoryId, activeCategories]);
+
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
-    if (!data) return;
+    if (saving) return;
 
     const amount = Number(amountStr.replace(/[^\d]/g, ''));
     if (!amount || amount <= 0) {
@@ -58,25 +76,30 @@ export function ManualTxSheet({ open, onClose }: ManualTxSheetProps) {
       setError('Deskripsi wajib diisi.');
       return;
     }
-    if (type !== 'pindah_dana' && !categoryId) {
-      setError('Pilih kategori terlebih dahulu.');
-      return;
-    }
+
+    const fallbackCat = getFallbackCategory(activeCategories);
+    const resolvedCatId =
+      type === 'pindah_dana' ? null : categoryId || fallbackCat?.id || null;
 
     setSaving(true);
     setError(null);
     try {
-      await insertTransactions(data.userId, [
-        {
-          type,
-          amount,
-          description: description.trim(),
-          raw_input: `[manual] ${description.trim()} ${amount}`,
-          category_id: type === 'pindah_dana' ? null : categoryId,
-          payment_method: type === 'pindah_dana' ? null : paymentMethod || null,
-          tx_date: txDate,
-        },
-      ]);
+      const uid = await resolveAuthenticatedUserId(data?.userId);
+      await insertTransactions(
+        uid,
+        [
+          {
+            type,
+            amount,
+            description: description.trim(),
+            raw_input: `[manual] ${description.trim()} ${amount}`,
+            category_id: resolvedCatId,
+            payment_method: type === 'pindah_dana' ? null : paymentMethod || null,
+            tx_date: txDate,
+          },
+        ],
+        fallbackCat?.id ?? null
+      );
       onClose();
       await refresh();
       showToast({ text: 'Transaksi manual tersimpan.' });
@@ -94,7 +117,7 @@ export function ManualTxSheet({ open, onClose }: ManualTxSheetProps) {
       title="Input Transaksi Manual"
       subtitle="Isi detail terstruktur jika tidak menggunakan chat cepat."
     >
-      <form onSubmit={handleSubmit} className="space-y-4">
+      <form onSubmit={handleSubmit} noValidate className="space-y-4">
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
           {TRANSACTION_TYPES.map((t) => (
             <button
