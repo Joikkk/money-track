@@ -107,6 +107,8 @@ export const DEFAULT_CATEGORIES_SEED: DefaultCategorySeed[] = [
       { keyword: 'bunga', priority: -1 },
       { keyword: 'wisuda', priority: -1 },
       { keyword: 'resign', priority: -1 },
+      { keyword: 'indomaret', priority: 0 },
+      { keyword: 'groceries', priority: 0 },
     ],
   },
   {
@@ -127,16 +129,6 @@ export const DEFAULT_CATEGORIES_SEED: DefaultCategorySeed[] = [
       { keyword: 'prj', priority: 0 },
       { keyword: 'moana', priority: 0 },
       { keyword: 'game', priority: 0 },
-    ],
-  },
-  {
-    name: 'Belanja Harian',
-    color: '#22C55E',
-    is_default: false,
-    is_fixed: false,
-    keywords: [
-      { keyword: 'indomaret', priority: 0 },
-      { keyword: 'groceries', priority: 0 },
     ],
   },
   {
@@ -184,18 +176,7 @@ export const DEFAULT_CATEGORIES_SEED: DefaultCategorySeed[] = [
     ],
   },
   {
-    name: 'Kesehatan',
-    color: '#EF4444',
-    is_default: false,
-    is_fixed: false,
-    keywords: [
-      { keyword: 'imboost', priority: 0 },
-      { keyword: 'obat', priority: 0 },
-      { keyword: 'vitamin', priority: 0 },
-    ],
-  },
-  {
-    name: 'Kecantikan',
+    name: 'Kecantikan dan Kesehatan',
     color: '#F43F5E',
     is_default: false,
     is_fixed: false,
@@ -205,6 +186,9 @@ export const DEFAULT_CATEGORIES_SEED: DefaultCategorySeed[] = [
       { keyword: 'creatine', priority: 0 },
       { keyword: 'stevia', priority: 0 },
       { keyword: 'sikat gigi', priority: 5 },
+      { keyword: 'imboost', priority: 0 },
+      { keyword: 'obat', priority: 0 },
+      { keyword: 'vitamin', priority: 0 },
     ],
   },
   {

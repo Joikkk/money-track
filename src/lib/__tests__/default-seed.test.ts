@@ -24,8 +24,8 @@ const SEED_KEYWORDS: CategoryKeyword[] = DEFAULT_CATEGORIES_SEED.flatMap((c, idx
 );
 
 describe('DEFAULT_CATEGORIES_SEED integrity', () => {
-  it('contains 12 categories plus Tanpa Kategori fallback with zero duplicate keywords', () => {
-    expect(DEFAULT_CATEGORIES_SEED).toHaveLength(13);
+  it('contains 10 categories plus Tanpa Kategori fallback with zero duplicate keywords', () => {
+    expect(DEFAULT_CATEGORIES_SEED).toHaveLength(11);
     const seen = new Set<string>();
     for (const cat of DEFAULT_CATEGORIES_SEED) {
       for (const kw of cat.keywords) {
@@ -34,6 +34,10 @@ describe('DEFAULT_CATEGORIES_SEED integrity', () => {
         seen.add(kw.keyword);
       }
     }
+    const belanja = DEFAULT_CATEGORIES_SEED.find((c) => c.name === 'Belanja');
+    expect(belanja?.keywords).toHaveLength(10);
+    const kecKes = DEFAULT_CATEGORIES_SEED.find((c) => c.name === 'Kecantikan dan Kesehatan');
+    expect(kecKes?.keywords).toHaveLength(8);
   });
 
   it('routes historical phrases to the right categories and unknown items to Tanpa Kategori', () => {
@@ -58,6 +62,18 @@ describe('DEFAULT_CATEGORIES_SEED integrity', () => {
     const sport = parseChatInput('lapangan badminton 120k', SEED_CATEGORIES, SEED_KEYWORDS, today);
     expect(sport.canAutoSave).toBe(true);
     expect(sport.items[0].categoryName).toBe('Olahraga');
+
+    const daily = parseChatInput('indomaret 35k', SEED_CATEGORIES, SEED_KEYWORDS, today);
+    expect(daily.canAutoSave).toBe(true);
+    expect(daily.items[0].categoryName).toBe('Belanja');
+
+    const beauty = parseChatInput('skincare 120k', SEED_CATEGORIES, SEED_KEYWORDS, today);
+    expect(beauty.canAutoSave).toBe(true);
+    expect(beauty.items[0].categoryName).toBe('Kecantikan dan Kesehatan');
+
+    const health = parseChatInput('obat 25k', SEED_CATEGORIES, SEED_KEYWORDS, today);
+    expect(health.canAutoSave).toBe(true);
+    expect(health.items[0].categoryName).toBe('Kecantikan dan Kesehatan');
 
     const unknown = parseChatInput('beli barang asing 40k', SEED_CATEGORIES, SEED_KEYWORDS, today);
     expect(unknown.canAutoSave).toBe(false);
