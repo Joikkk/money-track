@@ -1,13 +1,23 @@
 'use client';
 
 import { useMemo, useRef, useState } from 'react';
+import dynamic from 'next/dynamic';
 import { Lock, Plus } from 'lucide-react';
 import { AppShell } from '@/components/AppShell';
 import { BudgetFormSheet } from '@/components/BudgetFormSheet';
 import { BudgetStatusBadge, getStatusBarColor } from '@/components/BudgetStatusBadge';
 import { CategoryFormSheet } from '@/components/CategoryFormSheet';
-import { ForecastChart } from '@/components/ForecastChart';
 import { MonthSwitcher } from '@/components/MonthSwitcher';
+
+const ForecastChart = dynamic(
+  () => import('@/components/ForecastChart').then((m) => m.ForecastChart),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="h-64 w-full animate-pulse rounded-xl bg-[var(--bg-subtle)]" />
+    ),
+  }
+);
 import { useWorkspace } from '@/components/WorkspaceProvider';
 import { isPastMonth } from '@/lib/date';
 import {

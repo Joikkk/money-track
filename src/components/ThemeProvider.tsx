@@ -49,12 +49,12 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     const onChange = (e: MediaQueryListEvent) => setSystemDark(e.matches);
     mq.addEventListener('change', onChange);
 
-    // Sync from Supabase user metadata if present and no explicit local override
-    if (isSupabaseConfigured()) {
+    // Sync from Supabase user metadata only when no local preference is stored yet
+    if (!saved && isSupabaseConfigured()) {
       const supabase = createClient();
       supabase.auth.getUser().then(({ data }) => {
         const pref = data.user?.user_metadata?.theme as ThemeMode | undefined;
-        if (!saved && (pref === 'light' || pref === 'dark' || pref === 'system')) {
+        if (pref === 'light' || pref === 'dark' || pref === 'system') {
           setModeState(pref);
           localStorage.setItem(STORAGE_KEY, pref);
           applyDomMode(pref);

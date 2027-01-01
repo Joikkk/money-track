@@ -169,95 +169,180 @@ export async function ensureDefaultSeedForUser(userId: string): Promise<void> {
   }
 }
 
-export async function fetchWorkspaceData(periodMonth: string): Promise<WorkspacePayload> {
-  const supabase = createClient();
-  const {
-    data: { user },
-    error: authError,
-  } = await supabase.auth.getUser();
+function getMonthInitKey(userId: string, periodMonth: string): string {
+  return `mt:budget-init:${userId}:${periodMonth}`;
+}
 
-  if (authError || !user) {
-    throw new Error('Sesi tidak aktif. Silakan masuk kembali.');
+function readLocalFlag(key: string): boolean {
+  try {
+    return typeof window !== 'undefined' && localStorage.getItem(key) === '1';
+  } catch {
+    return false;
   }
+}
 
-  await ensureDefaultSeedForUser(user.id);
-
-  // Auto-copy previous month budgets once per month (never block workspace load if RPC fails)
-  if (!isFutureMonth(periodMonth)) {
-    const { error: budgetRpcErr } = await supabase.rpc('ensure_month_budgets', {
-      p_period_month: periodMonth,
-    });
-    if (budgetRpcErr) {
-      // Non-fatal: continue loading workspace data
-      console.warn('ensure_month_budgets skipped:', budgetRpcErr.message);
-    }
+function writeLocalFlag(key: string): void {
+  try {
+    if (typeof window !== 'undefined') localStorage.setItem(key, '1');
+  } catch {
+    // ignore storage errors
   }
+}
 
-  const startDate = periodMonth;
-  const endDate = getMonthEndDate(periodMonth);
+function mapBudgetRow(b: Record<string, unknown>): Budget {
+  const legacyCatId = (b.category_id as string | null) ?? null;
+  const embedded = b.budget_categories as Array<{ category_id: string }> | undefined;
+  const linked = Array.isArray(embedded)
+    ? embedded.map((r) => r.category_id).filter(Boolean)
+    : [];
+  return {
+    id: String(b.id),
+    user_id: String(b.user_id),
+    category_id: legacyCatId,
+    category_ids: linked.length > 0 ? linked : legacyCatId ? [legacyCatId] : [],
+    name: (b.name as string | null) ?? null,
+    period_month: String(b.period_month),
+    amount_limit: Number(b.amount_limit),
+    rollover: Boolean(b.rollover),
+    created_at: b.created_at as string | undefined,
+  };
+}
 
-  const [catRes, kwRes, budgetRes, txRes, talanginRes] = await Promise.all([
-    supabase
-      .from('categories')
-      .select('*')
-      .eq('user_id', user.id)
-      .order('name', { ascending: true }),
-    supabase
-      .from('category_keywords')
-      .select('*')
-      .eq('user_id', user.id)
-      .order('priority', { ascending: false }),
-    supabase
-      .from('budgets')
-      .select('*')
-      .eq('user_id', user.id)
-      .eq('period_month', periodMonth),
-    supabase
-      .from('transactions')
-      .select('*')
-      .eq('user_id', user.id)
-      .gte('tx_date', startDate)
-      .lte('tx_date', endDate)
-      .order('tx_date', { ascending: false })
-      .order('created_at', { ascending: false }),
-    supabase
-      .from('transactions')
-      .select('*')
-      .eq('user_id', user.id)
-      .eq('type', 'talangin')
-      .eq('is_reimbursed', false)
-      .order('tx_date', { ascending: false })
-      .order('created_at', { ascending: false }),
-  ]);
-
-  if (catRes.error) throw catRes.error;
-  if (kwRes.error) throw kwRes.error;
-  if (budgetRes.error) throw budgetRes.error;
-  if (txRes.error) throw txRes.error;
-  if (talanginRes.error) throw talanginRes.error;
-
-  const categories = ((catRes.data ?? []) as Category[]).sort((a, b) => {
+function sortCategories(raw: Category[]): Category[] {
+  return [...raw].sort((a, b) => {
     const aFallback = isFallbackCategoryName(a.name) ? 1 : 0;
     const bFallback = isFallbackCategoryName(b.name) ? 1 : 0;
     if (aFallback !== bFallback) return aFallback - bFallback;
     return a.name.localeCompare(b.name);
   });
+}
 
-  const rawBudgets = (budgetRes.data ?? []) as Array<Record<string, unknown>>;
-  const budgetIds = rawBudgets.map((b) => String(b.id));
-  const linksByBudget = new Map<string, string[]>();
+export async function fetchWorkspaceData(periodMonth: string): Promise<WorkspacePayload> {
+  const supabase = createClient();
 
-  if (budgetIds.length > 0) {
-    const { data: bcRows, error: bcErr } = await supabase
-      .from('budget_categories')
-      .select('budget_id, category_id')
-      .in('budget_id', budgetIds);
+  // Prefer local session read (middleware already validated JWT; RLS verifies every query)
+  const { data: sessionData } = await supabase.auth.getSession();
+  let user = sessionData.session?.user ?? null;
+  if (!user) {
+    const {
+      data: { user: fetchedUser },
+      error: authError,
+    } = await supabase.auth.getUser();
+    if (authError || !fetchedUser) {
+      throw new Error('Sesi tidak aktif. Silakan masuk kembali.');
+    }
+    user = fetchedUser;
+  }
 
-    if (!bcErr && bcRows) {
-      for (const row of bcRows as Array<{ budget_id: string; category_id: string }>) {
-        const list = linksByBudget.get(row.budget_id) ?? [];
-        list.push(row.category_id);
-        linksByBudget.set(row.budget_id, list);
+  const startDate = periodMonth;
+  const endDate = getMonthEndDate(periodMonth);
+
+  // Fire all 5 primary queries in parallel immediately (embedding budget_categories)
+  const fetchBudgets = () =>
+    supabase
+      .from('budgets')
+      .select('*, budget_categories(category_id)')
+      .eq('user_id', user.id)
+      .eq('period_month', periodMonth);
+
+  const [catResInitial, kwResInitial, budgetResInitial, txRes, talanginRes] =
+    await Promise.all([
+      supabase
+        .from('categories')
+        .select('*')
+        .eq('user_id', user.id)
+        .order('name', { ascending: true }),
+      supabase
+        .from('category_keywords')
+        .select('*')
+        .eq('user_id', user.id)
+        .order('priority', { ascending: false }),
+      fetchBudgets(),
+      supabase
+        .from('transactions')
+        .select('*')
+        .eq('user_id', user.id)
+        .gte('tx_date', startDate)
+        .lte('tx_date', endDate)
+        .order('tx_date', { ascending: false })
+        .order('created_at', { ascending: false }),
+      supabase
+        .from('transactions')
+        .select('*')
+        .eq('user_id', user.id)
+        .eq('type', 'talangin')
+        .eq('is_reimbursed', false)
+        .order('tx_date', { ascending: false })
+        .order('created_at', { ascending: false }),
+    ]);
+
+  let catData = catResInitial.data;
+  let kwData = kwResInitial.data;
+  let budgetRows = (budgetResInitial.data ?? []) as Array<Record<string, unknown>>;
+
+  if (catResInitial.error) throw catResInitial.error;
+  if (kwResInitial.error) throw kwResInitial.error;
+  if (txRes.error) throw txRes.error;
+  if (talanginRes.error) throw talanginRes.error;
+
+  // Backward-compatible fallback if migration 0004 (budget_categories) is not yet applied
+  if (budgetResInitial.error) {
+    const legacyBudgetRes = await supabase
+      .from('budgets')
+      .select('*')
+      .eq('user_id', user.id)
+      .eq('period_month', periodMonth);
+    if (legacyBudgetRes.error) throw legacyBudgetRes.error;
+    budgetRows = (legacyBudgetRes.data ?? []) as Array<Record<string, unknown>>;
+  }
+
+  // Only run default seed when account is actually missing categories, keywords, or fallback
+  const activeCats = ((catData ?? []) as Category[]).filter((c) => !c.archived_at);
+  const hasFallback = activeCats.some(
+    (c) => c.name.trim().toLowerCase() === FALLBACK_CATEGORY_NAME.toLowerCase()
+  );
+  if (activeCats.length === 0 || (kwData ?? []).length === 0 || !hasFallback) {
+    await ensureDefaultSeedForUser(user.id);
+    const [refetchedCats, refetchedKws] = await Promise.all([
+      supabase
+        .from('categories')
+        .select('*')
+        .eq('user_id', user.id)
+        .order('name', { ascending: true }),
+      supabase
+        .from('category_keywords')
+        .select('*')
+        .eq('user_id', user.id)
+        .order('priority', { ascending: false }),
+    ]);
+    if (refetchedCats.error) throw refetchedCats.error;
+    if (refetchedKws.error) throw refetchedKws.error;
+    catData = refetchedCats.data;
+    kwData = refetchedKws.data;
+  }
+
+  // Auto-copy previous month budgets once per (user, month)
+  if (!isFutureMonth(periodMonth)) {
+    const initKey = getMonthInitKey(user.id, periodMonth);
+    if (!readLocalFlag(initKey)) {
+      if (budgetRows.length === 0) {
+        const { error: budgetRpcErr } = await supabase.rpc('ensure_month_budgets', {
+          p_period_month: periodMonth,
+        });
+        if (!budgetRpcErr) {
+          writeLocalFlag(initKey);
+          const refreshed = await fetchBudgets();
+          if (!refreshed.error && refreshed.data) {
+            budgetRows = refreshed.data as Array<Record<string, unknown>>;
+          }
+        }
+      } else {
+        writeLocalFlag(initKey);
+        void supabase
+          .rpc('ensure_month_budgets', { p_period_month: periodMonth })
+          .then(({ error }) => {
+            if (error) console.warn('ensure_month_budgets skipped:', error.message);
+          });
       }
     }
   }
@@ -265,24 +350,9 @@ export async function fetchWorkspaceData(periodMonth: string): Promise<Workspace
   return {
     userId: user.id,
     email: user.email ?? '',
-    categories,
-    keywords: (kwRes.data ?? []) as CategoryKeyword[],
-    budgets: rawBudgets.map((b) => {
-      const id = String(b.id);
-      const legacyCatId = (b.category_id as string | null) ?? null;
-      const linked = linksByBudget.get(id);
-      return {
-        id,
-        user_id: String(b.user_id),
-        category_id: legacyCatId,
-        category_ids: linked && linked.length > 0 ? linked : legacyCatId ? [legacyCatId] : [],
-        name: (b.name as string | null) ?? null,
-        period_month: String(b.period_month),
-        amount_limit: Number(b.amount_limit),
-        rollover: Boolean(b.rollover),
-        created_at: b.created_at as string | undefined,
-      };
-    }) as Budget[],
+    categories: sortCategories((catData ?? []) as Category[]),
+    keywords: (kwData ?? []) as CategoryKeyword[],
+    budgets: budgetRows.map(mapBudgetRow),
     transactions: (txRes.data ?? []).map((t) => ({
       ...t,
       amount: Number(t.amount),

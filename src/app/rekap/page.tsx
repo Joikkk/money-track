@@ -1,12 +1,23 @@
 'use client';
 
 import { Suspense, useMemo, useState } from 'react';
+import dynamic from 'next/dynamic';
 import { useSearchParams } from 'next/navigation';
 import { CheckCircle2, Download, HandCoins } from 'lucide-react';
 import { AppShell } from '@/components/AppShell';
 import { MonthSwitcher } from '@/components/MonthSwitcher';
 import { TransactionRow } from '@/components/TransactionRow';
-import { WeeklyBarChart, type WeeklyBarPoint } from '@/components/WeeklyBarChart';
+import type { WeeklyBarPoint } from '@/components/WeeklyBarChart';
+
+const WeeklyBarChart = dynamic(
+  () => import('@/components/WeeklyBarChart').then((m) => m.WeeklyBarChart),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="h-56 w-full animate-pulse rounded-xl bg-[var(--bg-subtle)]" />
+    ),
+  }
+);
 import { useWorkspace } from '@/components/WorkspaceProvider';
 import { buildCsvFilename, generateTransactionsCsv } from '@/lib/csv';
 import {

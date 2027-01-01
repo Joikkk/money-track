@@ -1,4 +1,7 @@
-const CACHE_NAME = 'money-track-shell-v2';
+const SHELL_CACHE = 'money-track-shell-v3';
+const STATIC_CACHE = 'money-track-static-v1';
+const VALID_CACHES = new Set([SHELL_CACHE, STATIC_CACHE]);
+
 const SHELL_ASSETS = [
   '/manifest.json',
   '/icon-192.png',
@@ -9,7 +12,7 @@ const SHELL_ASSETS = [
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => cache.addAll(SHELL_ASSETS))
+    caches.open(SHELL_CACHE).then((cache) => cache.addAll(SHELL_ASSETS))
   );
   self.skipWaiting();
 });
@@ -18,7 +21,7 @@ self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches.keys().then((keys) =>
       Promise.all(
-        keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k))
+        keys.filter((k) => !VALID_CACHES.has(k)).map((k) => caches.delete(k))
       )
     )
   );
@@ -30,26 +33,38 @@ self.addEventListener('fetch', (event) => {
   if (request.method !== 'GET') return;
 
   const url = new URL(request.url);
-  // Never cache cross-origin (Supabase API/Auth) or Next data requests
+  // Never cache cross-origin (Supabase API/Auth) or API routes
   if (url.origin !== self.location.origin) return;
   if (url.pathname.startsWith('/api/')) return;
 
-  // Cache-first for static assets (_next/static & icons)
-  if (
-    url.pathname.startsWith('/_next/static/') ||
-    SHELL_ASSETS.includes(url.pathname)
-  ) {
+  // Content-hashed static assets stay cached independently from shell updates
+  if (url.pathname.startsWith('/_next/static/')) {
     event.respondWith(
-      caches.match(request).then(
-        (cached) =>
-          cached ||
-          fetch(request).then((res) => {
-            if (res.ok) {
-              const copy = res.clone();
-              caches.open(CACHE_NAME).then((c) => c.put(request, copy));
-            }
-            return res;
-          })
+      caches.open(STATIC_CACHE).then((cache) =>
+        cache.match(request).then(
+          (cached) =>
+            cached ||
+            fetch(request).then((res) => {
+              if (res.ok) cache.put(request, res.clone());
+              return res;
+            })
+        )
+      )
+    );
+    return;
+  }
+
+  if (SHELL_ASSETS.includes(url.pathname)) {
+    event.respondWith(
+      caches.open(SHELL_CACHE).then((cache) =>
+        cache.match(request).then(
+          (cached) =>
+            cached ||
+            fetch(request).then((res) => {
+              if (res.ok) cache.put(request, res.clone());
+              return res;
+            })
+        )
       )
     );
     return;
