@@ -148,7 +148,7 @@ export function ConfirmDialog({
             autoFocus
             disabled={loading}
             onClick={onClose}
-            className="h-10 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface)] px-4 text-sm font-medium text-[var(--ink-primary)] transition-colors hover:bg-[var(--bg-subtle)] disabled:opacity-55"
+            className="h-11 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface)] px-4 text-sm font-medium text-[var(--ink-primary)] transition-colors hover:bg-[var(--bg-subtle)] disabled:opacity-55"
           >
             {cancelLabel}
           </button>
@@ -158,8 +158,8 @@ export function ConfirmDialog({
             onClick={onConfirm}
             className={
               destructive
-                ? 'h-10 rounded-xl bg-[var(--status-danger)] px-4 text-sm font-semibold text-white transition-colors hover:bg-red-700 disabled:opacity-55'
-                : 'h-10 rounded-xl bg-[var(--accent-primary)] px-4 text-sm font-semibold text-white transition-colors hover:bg-[var(--accent-primary-hover)] disabled:opacity-55'
+                ? 'h-11 rounded-xl bg-[var(--status-danger)] px-4 text-sm font-semibold text-white disabled:opacity-55'
+                : 'h-11 rounded-xl bg-[var(--accent-primary)] px-4 text-sm font-semibold text-[var(--accent-on-primary)] hover:bg-[var(--accent-primary-hover)] disabled:opacity-55'
             }
           >
             {loading ? 'Memproses...' : confirmLabel}

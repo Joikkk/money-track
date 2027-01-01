@@ -10,12 +10,12 @@ export function MonthSwitcher() {
   const canGoNext = periodMonth < currentMonth;
 
   return (
-    <div className="inline-flex items-center gap-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-1">
+    <div className="inline-flex items-center gap-0.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-1">
       <button
         type="button"
         onClick={() => setPeriodMonth(shiftMonth(periodMonth, -1))}
         aria-label="Bulan sebelumnya"
-        className="flex h-8 w-8 items-center justify-center rounded-lg text-[var(--ink-secondary)] transition-colors hover:bg-[var(--bg-subtle)] hover:text-[var(--ink-primary)]"
+        className="flex h-10 w-10 items-center justify-center rounded-lg text-[var(--ink-secondary)] transition-colors hover:bg-[var(--bg-subtle)] hover:text-[var(--ink-primary)]"
       >
         <ChevronLeft className="h-4 w-4" aria-hidden="true" />
       </button>
@@ -27,7 +27,7 @@ export function MonthSwitcher() {
         disabled={!canGoNext}
         onClick={() => setPeriodMonth(shiftMonth(periodMonth, 1))}
         aria-label="Bulan berikutnya"
-        className="flex h-8 w-8 items-center justify-center rounded-lg text-[var(--ink-secondary)] transition-colors hover:bg-[var(--bg-subtle)] hover:text-[var(--ink-primary)] disabled:cursor-not-allowed disabled:opacity-35"
+        className="flex h-10 w-10 items-center justify-center rounded-lg text-[var(--ink-secondary)] transition-colors hover:bg-[var(--bg-subtle)] hover:text-[var(--ink-primary)] disabled:cursor-not-allowed disabled:opacity-35"
       >
         <ChevronRight className="h-4 w-4" aria-hidden="true" />
       </button>

@@ -11,11 +11,12 @@ import {
   YAxis,
 } from 'recharts';
 import { formatCompactRupiah, formatRupiah } from '@/lib/format';
+import { useTheme } from './ThemeProvider';
 
 export interface WeeklyBarPoint {
-  weekIndex: number; // 1..5
-  label: string; // "M1 (1-7)"
-  shortLabel: string; // "M1"
+  weekIndex: number;
+  label: string;
+  shortLabel: string;
   total: number;
 }
 
@@ -30,26 +31,38 @@ export function WeeklyBarChart({
   selectedWeek,
   onSelectWeek,
 }: WeeklyBarChartProps) {
+  const { resolvedMode } = useTheme();
+  const isDark = resolvedMode === 'dark';
+
+  const gridColor = isDark ? '#243248' : '#E2E8F0';
+  const tickColor = isDark ? '#94A3B8' : '#64748B';
+  const barActive = isDark ? '#34D399' : '#0F172A';
+  const barMuted = isDark ? '#2B3B55' : '#CBD5E1';
+  const tooltipBg = isDark ? '#131C2E' : '#FFFFFF';
+  const tooltipBorder = isDark ? '#364763' : '#E2E8F0';
+  const tooltipText = isDark ? '#F1F5F9' : '#0F172A';
+
   return (
-    <div className="h-56 w-full">
+    <div className="h-52 w-full sm:h-56">
       <ResponsiveContainer width="100%" height="100%">
-        <BarChart data={data} margin={{ top: 10, right: 8, left: 4, bottom: 4 }}>
-          <CartesianGrid stroke="#E2E8F0" vertical={false} />
+        <BarChart data={data} margin={{ top: 8, right: 6, left: 0, bottom: 2 }}>
+          <CartesianGrid stroke={gridColor} vertical={false} />
           <XAxis
             dataKey="shortLabel"
             tickLine={false}
-            axisLine={{ stroke: '#E2E8F0' }}
-            tick={{ fontSize: 12, fill: '#475569' }}
+            axisLine={{ stroke: gridColor }}
+            tick={{ fontSize: 12, fill: tickColor }}
           />
           <YAxis
             domain={[0, 'auto']}
             tickFormatter={(v: number) => formatCompactRupiah(v)}
             tickLine={false}
             axisLine={false}
-            width={58}
-            tick={{ fontSize: 11, fill: '#64748B' }}
+            width={52}
+            tick={{ fontSize: 11, fill: tickColor }}
           />
           <Tooltip
+            cursor={{ fill: isDark ? 'rgba(255,255,255,0.04)' : 'rgba(15,23,42,0.04)' }}
             formatter={(value: unknown) => [
               typeof value === 'number' ? formatRupiah(value) : '-',
               'Pengeluaran',
@@ -58,12 +71,15 @@ export function WeeklyBarChart({
               payload?.[0]?.payload?.label ?? 'Minggu'
             }
             contentStyle={{
-              backgroundColor: '#FFFFFF',
-              borderColor: '#E2E8F0',
+              backgroundColor: tooltipBg,
+              borderColor: tooltipBorder,
+              color: tooltipText,
               borderRadius: '12px',
               fontSize: '12px',
-              boxShadow: '0 4px 16px rgba(15,23,42,0.08)',
+              boxShadow: isDark ? 'none' : '0 4px 16px rgba(15,23,42,0.08)',
             }}
+            itemStyle={{ color: tooltipText }}
+            labelStyle={{ color: tickColor, marginBottom: '2px' }}
           />
           <Bar
             dataKey="total"
@@ -82,8 +98,8 @@ export function WeeklyBarChart({
                 key={item.weekIndex}
                 fill={
                   selectedWeek === null || selectedWeek === item.weekIndex
-                    ? '#0F172A'
-                    : '#CBD5E1'
+                    ? barActive
+                    : barMuted
                 }
               />
             ))}

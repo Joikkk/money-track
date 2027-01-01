@@ -1,17 +1,20 @@
 'use client';
 
+import Image from 'next/image';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import {
   BarChart3,
   Home,
+  Moon,
   PieChart,
   Settings,
-  Wallet,
+  Sun,
   X,
 } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { EditTxSheet } from './EditTxSheet';
+import { useTheme } from './ThemeProvider';
 import { useWorkspace } from './WorkspaceProvider';
 
 const NAV_ITEMS = [
@@ -24,6 +27,7 @@ const NAV_ITEMS = [
 export function AppShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const { toast, dismissToast, data } = useWorkspace();
+  const { resolvedMode, setMode } = useTheme();
 
   const openTalanginCount = data?.openTalangin.length ?? 0;
 
@@ -32,9 +36,13 @@ export function AppShell({ children }: { children: ReactNode }) {
       {/* Desktop compact sidebar */}
       <aside className="hidden md:sticky md:top-0 md:flex md:h-dvh md:w-56 md:shrink-0 md:flex-col md:border-r md:border-[var(--border-subtle)] md:bg-[var(--bg-surface)] md:px-3 md:py-5">
         <div className="mb-6 flex items-center gap-2.5 px-2.5">
-          <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[var(--accent-primary)] text-white">
-            <Wallet className="h-4 w-4" aria-hidden="true" />
-          </div>
+          <Image
+            src="/icon-192.png"
+            alt="Money Track"
+            width={36}
+            height={36}
+            className="h-9 w-9 rounded-xl border border-[var(--border-subtle)]"
+          />
           <div className="min-w-0">
             <p className="truncate text-sm font-bold text-[var(--ink-primary)]">Money Track</p>
             <p className="truncate text-[11px] text-[var(--ink-muted)]">Keuangan Pribadi</p>
@@ -52,8 +60,8 @@ export function AppShell({ children }: { children: ReactNode }) {
                 aria-current={active ? 'page' : undefined}
                 className={
                   active
-                    ? 'flex h-11 items-center justify-between rounded-xl bg-[var(--bg-subtle)] px-3 text-sm font-semibold text-[var(--ink-primary)]'
-                    : 'flex h-11 items-center justify-between rounded-xl px-3 text-sm font-medium text-[var(--ink-secondary)] transition-colors hover:bg-[var(--bg-canvas)] hover:text-[var(--ink-primary)]'
+                    ? 'flex h-12 items-center justify-between rounded-xl bg-[var(--bg-subtle)] px-3 text-sm font-semibold text-[var(--ink-primary)]'
+                    : 'flex h-12 items-center justify-between rounded-xl px-3 text-sm font-medium text-[var(--ink-secondary)] transition-colors hover:bg-[var(--bg-canvas)] hover:text-[var(--ink-primary)]'
                 }
               >
                 <span className="flex items-center gap-2.5">
@@ -70,24 +78,36 @@ export function AppShell({ children }: { children: ReactNode }) {
           })}
         </nav>
 
-        {data?.email && (
-          <div className="mt-4 border-t border-[var(--border-subtle)] px-2.5 pt-3">
-            <p className="truncate text-xs text-[var(--ink-muted)]">{data.email}</p>
-          </div>
-        )}
+        <div className="mt-4 space-y-2 border-t border-[var(--border-subtle)] pt-3">
+          <button
+            type="button"
+            onClick={() => setMode(resolvedMode === 'dark' ? 'light' : 'dark')}
+            className="flex h-11 w-full items-center gap-2.5 rounded-xl px-3 text-xs font-medium text-[var(--ink-secondary)] transition-colors hover:bg-[var(--bg-subtle)] hover:text-[var(--ink-primary)]"
+          >
+            {resolvedMode === 'dark' ? (
+              <Sun className="h-4 w-4" aria-hidden="true" />
+            ) : (
+              <Moon className="h-4 w-4" aria-hidden="true" />
+            )}
+            <span>{resolvedMode === 'dark' ? 'Mode Terang' : 'Mode Gelap'}</span>
+          </button>
+          {data?.email && (
+            <p className="truncate px-3 text-xs text-[var(--ink-muted)]">{data.email}</p>
+          )}
+        </div>
       </aside>
 
       {/* Main content area */}
       <div className="flex min-w-0 flex-1 flex-col">
-        <main className="mx-auto w-full max-w-3xl flex-1 px-4 pb-24 pt-5 md:px-8 md:pb-10 md:pt-7">
+        <main className="mx-auto w-full max-w-3xl flex-1 px-4 pb-28 pt-5 md:px-8 md:pb-10 md:pt-7">
           {children}
         </main>
       </div>
 
-      {/* Mobile bottom navigation bar */}
+      {/* Mobile thumb-zone bottom navigation bar */}
       <nav
         aria-label="Navigasi bawah"
-        className="fixed inset-x-0 bottom-0 z-30 border-t border-[var(--border-subtle)] bg-[var(--bg-surface)] md:hidden"
+        className="pb-safe fixed inset-x-0 bottom-0 z-30 border-t border-[var(--border-subtle)] bg-[var(--bg-surface)] md:hidden"
       >
         <div className="mx-auto grid max-w-lg grid-cols-4">
           {NAV_ITEMS.map((item) => {
@@ -100,14 +120,14 @@ export function AppShell({ children }: { children: ReactNode }) {
                 aria-current={active ? 'page' : undefined}
                 className={
                   active
-                    ? 'relative flex h-14 flex-col items-center justify-center gap-0.5 text-[11px] font-semibold text-[var(--ink-primary)]'
-                    : 'relative flex h-14 flex-col items-center justify-center gap-0.5 text-[11px] font-medium text-[var(--ink-muted)]'
+                    ? 'relative flex h-16 flex-col items-center justify-center gap-1 text-[11px] font-semibold text-[var(--ink-primary)]'
+                    : 'relative flex h-16 flex-col items-center justify-center gap-1 text-[11px] font-medium text-[var(--ink-muted)]'
                 }
               >
                 <Icon className="h-5 w-5" aria-hidden="true" />
                 <span>{item.label}</span>
                 {item.href === '/rekap' && openTalanginCount > 0 && (
-                  <span className="absolute right-4 top-2 flex h-4 min-w-4 items-center justify-center rounded-full bg-[var(--status-info)] px-1 text-[10px] font-bold tabular-nums text-white">
+                  <span className="absolute right-4 top-2.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-[var(--status-info)] px-1 text-[10px] font-bold tabular-nums text-white">
                     {openTalanginCount}
                   </span>
                 )}
@@ -122,10 +142,10 @@ export function AppShell({ children }: { children: ReactNode }) {
         <div
           role="status"
           aria-live="polite"
-          className={`fixed left-1/2 top-4 z-50 flex w-[calc(100%-2rem)] max-w-md -translate-x-1/2 items-center justify-between gap-3 rounded-xl px-4 py-3 text-sm shadow-lg ${
+          className={`animate-toast-in fixed left-1/2 top-4 z-50 flex w-[calc(100%-2rem)] max-w-md -translate-x-1/2 items-center justify-between gap-3 rounded-xl px-4 py-3 text-sm shadow-lg ${
             toast.tone === 'error'
               ? 'bg-[var(--status-danger)] text-white'
-              : 'bg-[var(--ink-primary)] text-white'
+              : 'bg-[var(--accent-primary)] text-[var(--accent-on-primary)]'
           }`}
         >
           <span className="min-w-0 truncate font-medium">{toast.text}</span>
@@ -137,7 +157,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                   toast.onAction?.();
                   dismissToast();
                 }}
-                className="rounded-lg bg-white/15 px-2.5 py-1 text-xs font-semibold text-white hover:bg-white/25"
+                className="rounded-lg border border-current/25 px-2.5 py-1 text-xs font-semibold"
               >
                 {toast.actionLabel}
               </button>
@@ -146,9 +166,9 @@ export function AppShell({ children }: { children: ReactNode }) {
               type="button"
               onClick={dismissToast}
               aria-label="Tutup notifikasi"
-              className="rounded p-1 text-white/75 hover:text-white"
+              className="flex h-8 w-8 items-center justify-center rounded-lg opacity-75 hover:opacity-100"
             >
-              <X className="h-3.5 w-3.5" aria-hidden="true" />
+              <X className="h-4 w-4" aria-hidden="true" />
             </button>
           </div>
         </div>

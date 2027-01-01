@@ -109,7 +109,7 @@ export function ManualTxSheet({ open, onClose }: ManualTxSheetProps) {
               }}
               className={
                 type === t
-                  ? 'h-9 rounded-xl bg-[var(--accent-primary)] px-2.5 text-xs font-semibold text-white'
+                  ? 'h-9 rounded-xl bg-[var(--accent-primary)] px-2.5 text-xs font-semibold text-[var(--accent-on-primary)]'
                   : 'h-9 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 text-xs font-medium text-[var(--ink-secondary)] hover:bg-[var(--bg-subtle)]'
               }
             >
@@ -223,7 +223,7 @@ export function ManualTxSheet({ open, onClose }: ManualTxSheetProps) {
           <button
             type="submit"
             disabled={saving}
-            className="h-11 rounded-xl bg-[var(--accent-primary)] px-5 text-sm font-semibold text-white hover:bg-[var(--accent-primary-hover)] disabled:opacity-55"
+            className="h-12 rounded-xl bg-[var(--accent-primary)] px-5 text-sm font-semibold text-[var(--accent-on-primary)] hover:bg-[var(--accent-primary-hover)] disabled:opacity-55"
           >
             {saving ? 'Menyimpan...' : 'Simpan'}
           </button>

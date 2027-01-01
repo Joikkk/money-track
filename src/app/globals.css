@@ -1,8 +1,9 @@
-/* Hallmark · v2.0.0 · scope: app · genre: modern-minimal · theme: bright-ledger · signature: deterministic-chat-bar */
-/* critique: bright minimalist white/slate surfaces per PRD v3.2, tabular-nums on all currency, native dialog sheets */
+/* Hallmark · v2.0.0 · scope: app · genre: modern-minimal · theme: bright-ledger · modes: light+dark · signature: deterministic-chat-bar */
+/* critique: light+dark dual-mode token system per Hallmark dark-mode.md, 48px mobile tap targets, tabular-nums, native dialog sheets */
 @import "tailwindcss";
 
 :root {
+  color-scheme: light dark;
   --bg-canvas: #F8FAFC;
   --bg-surface: #FFFFFF;
   --bg-subtle: #F1F5F9;
@@ -14,18 +15,106 @@
   --accent-primary: #0F172A;
   --accent-primary-hover: #1E293B;
   --accent-on-primary: #FFFFFF;
+  --brand-emerald: #10B981;
   --status-safe: #059669;
   --status-safe-bg: #ECFDF5;
   --status-warning: #B45309;
   --status-warning-bg: #FFFBEB;
+  --status-warning-border: #FDE68A;
   --status-danger: #DC2626;
   --status-danger-bg: #FEF2F2;
+  --status-danger-border: #FECACA;
   --status-info: #0369A1;
   --status-info-bg: #F0F9FF;
   --focus-ring: #2563EB;
   --selection-bg: #DBEAFE;
-  --backdrop-scrim: rgba(15, 23, 42, 0.42);
+  --backdrop-scrim: rgba(15, 23, 42, 0.45);
+  --chart-grid: #E2E8F0;
+  --chart-tick: #64748B;
+  --chart-actual: #0F172A;
+  --chart-forecast: #64748B;
+  --chart-bar: #0F172A;
+  --chart-bar-muted: #CBD5E1;
+  --chart-limit: #DC2626;
   --font-sans: var(--font-jakarta), ui-sans-serif, system-ui, sans-serif;
+}
+
+[data-mode="light"] {
+  color-scheme: light;
+}
+
+[data-mode="dark"] {
+  color-scheme: dark;
+  --bg-canvas: #0B1120;
+  --bg-surface: #131C2E;
+  --bg-subtle: #1D293E;
+  --border-subtle: #243248;
+  --border-strong: #364763;
+  --ink-primary: #F1F5F9;
+  --ink-secondary: #CBD5E1;
+  --ink-muted: #94A3B8;
+  --accent-primary: #F1F5F9;
+  --accent-primary-hover: #E2E8F0;
+  --accent-on-primary: #0B1120;
+  --brand-emerald: #34D399;
+  --status-safe: #34D399;
+  --status-safe-bg: #0D2B22;
+  --status-warning: #FBBF24;
+  --status-warning-bg: #2D230D;
+  --status-warning-border: #523E14;
+  --status-danger: #F87171;
+  --status-danger-bg: #311519;
+  --status-danger-border: #5C2229;
+  --status-info: #38BDF8;
+  --status-info-bg: #0F2638;
+  --focus-ring: #60A5FA;
+  --selection-bg: #1E3A5F;
+  --backdrop-scrim: rgba(2, 6, 23, 0.72);
+  --chart-grid: #243248;
+  --chart-tick: #94A3B8;
+  --chart-actual: #34D399;
+  --chart-forecast: #94A3B8;
+  --chart-bar: #34D399;
+  --chart-bar-muted: #2B3B55;
+  --chart-limit: #F87171;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-mode]) {
+    color-scheme: dark;
+    --bg-canvas: #0B1120;
+    --bg-surface: #131C2E;
+    --bg-subtle: #1D293E;
+    --border-subtle: #243248;
+    --border-strong: #364763;
+    --ink-primary: #F1F5F9;
+    --ink-secondary: #CBD5E1;
+    --ink-muted: #94A3B8;
+    --accent-primary: #F1F5F9;
+    --accent-primary-hover: #E2E8F0;
+    --accent-on-primary: #0B1120;
+    --brand-emerald: #34D399;
+    --status-safe: #34D399;
+    --status-safe-bg: #0D2B22;
+    --status-warning: #FBBF24;
+    --status-warning-bg: #2D230D;
+    --status-warning-border: #523E14;
+    --status-danger: #F87171;
+    --status-danger-bg: #311519;
+    --status-danger-border: #5C2229;
+    --status-info: #38BDF8;
+    --status-info-bg: #0F2638;
+    --focus-ring: #60A5FA;
+    --selection-bg: #1E3A5F;
+    --backdrop-scrim: rgba(2, 6, 23, 0.72);
+    --chart-grid: #243248;
+    --chart-tick: #94A3B8;
+    --chart-actual: #34D399;
+    --chart-forecast: #94A3B8;
+    --chart-bar: #34D399;
+    --chart-bar-muted: #2B3B55;
+    --chart-limit: #F87171;
+  }
 }
 
 @theme inline {
@@ -72,6 +161,11 @@ textarea:focus-visible {
 
 .tabular-nums {
   font-variant-numeric: tabular-nums;
+}
+
+/* Safe-area padding for notched iOS/Android standalone PWA */
+.pb-safe {
+  padding-bottom: env(safe-area-inset-bottom, 0px);
 }
 
 /* Native <dialog> modal & bottom-sheet rules per modern-web-guidance */
@@ -130,7 +224,7 @@ dialog.app-confirm[open] {
 @keyframes sheet-up {
   from {
     opacity: 0;
-    transform: translateY(14px);
+    transform: translateY(16px);
   }
   to {
     opacity: 1;
@@ -149,9 +243,25 @@ dialog.app-confirm[open] {
   }
 }
 
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, -8px);
+  }
+  to {
+    opacity: 1;
+    transform: translate(-50%, 0);
+  }
+}
+
+.animate-toast-in {
+  animation: toast-in 180ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
 @media (prefers-reduced-motion: reduce) {
   dialog.app-sheet[open],
-  dialog.app-confirm[open] {
+  dialog.app-confirm[open],
+  .animate-toast-in {
     animation: none;
   }
   *,

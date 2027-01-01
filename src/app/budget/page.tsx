@@ -45,7 +45,6 @@ export default function BudgetPage() {
     );
   }, [data, periodMonth, todayWib]);
 
-  // Keep selectedScope valid if a category budget was deleted
   const activeScope = useMemo(() => {
     if (selectedScope === 'total') return 'total';
     const exists = summary?.categories.some((c) => c.categoryId === selectedScope);
@@ -64,7 +63,6 @@ export default function BudgetPage() {
     );
   }, [data, summary, periodMonth, activeScope, todayWib]);
 
-  // Categories eligible for a new budget (active, not Pemasukan, no budget yet this month)
   const availableCategories = useMemo(() => {
     if (!data) return [];
     const budgetedIds = new Set(
@@ -102,7 +100,7 @@ export default function BudgetPage() {
       return;
     }
     if (!limit || limit <= 0) {
-      setFormError('Nominal batas budget harus lebih dari Rp0.');
+      setFormError('Nominal batas harus lebih dari Rp0.');
       return;
     }
     setSaving(true);
@@ -111,7 +109,7 @@ export default function BudgetPage() {
       await upsertBudget(data.userId, newCatId, periodMonth, limit);
       setAddOpen(false);
       await refresh();
-      showToast({ text: 'Budget kategori ditambahkan.' });
+      showToast({ text: 'Budget ditambahkan.' });
     } catch (err) {
       setFormError(err instanceof Error ? err.message : 'Gagal menambah budget.');
     } finally {
@@ -124,7 +122,7 @@ export default function BudgetPage() {
     if (!data || !editingBudget) return;
     const limit = Number(editLimitStr.replace(/[^\d]/g, ''));
     if (!limit || limit <= 0) {
-      setFormError('Nominal batas budget harus lebih dari Rp0.');
+      setFormError('Nominal batas harus lebih dari Rp0.');
       return;
     }
     setSaving(true);
@@ -162,26 +160,26 @@ export default function BudgetPage() {
 
   return (
     <AppShell>
-      <div className="space-y-6">
+      <div className="space-y-5">
         <header className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h1 className="text-xl font-bold tracking-tight text-[var(--ink-primary)]">
-              Budget &amp; Forecast
+              Budget &amp; Estimasi
             </h1>
             <p className="text-xs text-[var(--ink-muted)]">
               Total dihitung otomatis dari budget per kategori
             </p>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <MonthSwitcher />
             {!readOnly && (
               <button
                 type="button"
                 onClick={openAddSheet}
-                className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-[var(--accent-primary)] px-3.5 text-xs font-semibold text-white hover:bg-[var(--accent-primary-hover)]"
+                className="inline-flex h-12 items-center gap-1.5 rounded-xl bg-[var(--accent-primary)] px-4 text-xs font-semibold text-[var(--accent-on-primary)] hover:bg-[var(--accent-primary-hover)]"
               >
                 <Plus className="h-4 w-4" aria-hidden="true" />
-                <span>Tambah Budget</span>
+                <span>Tambah</span>
               </button>
             )}
           </div>
@@ -190,9 +188,7 @@ export default function BudgetPage() {
         {readOnly && (
           <div className="flex items-center gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-3.5 py-2.5 text-xs text-[var(--ink-secondary)]">
             <Lock className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-            <span>
-              Budget bulan lampau bersifat hanya-lihat. Perubahan budget berlaku mulai bulan berjalan.
-            </span>
+            <span>Budget bulan lampau hanya dapat dilihat.</span>
           </div>
         )}
 
@@ -207,13 +203,13 @@ export default function BudgetPage() {
               {formatRupiah(summary.total.totalExpense)}
             </p>
             <p className="mx-auto mt-3 max-w-sm text-sm text-[var(--ink-secondary)]">
-              Belum ada budget kategori untuk bulan ini. Tambahkan batas pada kategori yang ingin kamu pantau.
+              Belum ada budget kategori. Buat batas pertama untuk memantau estimasi akhir bulan.
             </p>
             {!readOnly && (
               <button
                 type="button"
                 onClick={openAddSheet}
-                className="mt-5 inline-flex h-11 items-center gap-2 rounded-xl bg-[var(--accent-primary)] px-5 text-sm font-semibold text-white hover:bg-[var(--accent-primary-hover)]"
+                className="mt-5 inline-flex h-12 items-center gap-2 rounded-xl bg-[var(--accent-primary)] px-5 text-sm font-semibold text-[var(--accent-on-primary)] hover:bg-[var(--accent-primary-hover)]"
               >
                 <Plus className="h-4 w-4" aria-hidden="true" />
                 <span>Buat budget pertama</span>
@@ -230,7 +226,7 @@ export default function BudgetPage() {
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div>
                   <p className="text-xs font-medium text-[var(--ink-muted)]">
-                    Total Budget (otomatis dari {summary.categories.length} kategori)
+                    Total Budget ({summary.categories.length} kategori)
                   </p>
                   <p className="mt-1 text-2xl font-bold tabular-nums text-[var(--ink-primary)]">
                     {formatRupiah(summary.total.budgetedActual)}{' '}
@@ -271,7 +267,7 @@ export default function BudgetPage() {
 
               <div className="mt-4 grid grid-cols-2 gap-3 border-t border-[var(--border-subtle)] pt-3.5 text-xs sm:grid-cols-3">
                 <div>
-                  <p className="text-[var(--ink-muted)]">Forecast akhir bulan</p>
+                  <p className="text-[var(--ink-muted)]">Estimasi Akhir Bulan</p>
                   <p className="mt-0.5 text-sm font-bold tabular-nums text-[var(--ink-primary)]">
                     {formatRupiah(summary.total.forecastEom)}
                   </p>
@@ -290,9 +286,9 @@ export default function BudgetPage() {
                 </div>
                 {summary.total.safeDailySpend !== null && (
                   <div>
-                    <p className="text-[var(--ink-muted)]">Batas aman harian</p>
+                    <p className="text-[var(--ink-muted)]">Batas harian</p>
                     <p className="mt-0.5 text-sm font-bold tabular-nums text-[var(--ink-primary)]">
-                      {formatRupiah(summary.total.safeDailySpend)}/hari
+                      {formatRupiah(summary.total.safeDailySpend)}/hr
                     </p>
                   </div>
                 )}
@@ -300,7 +296,7 @@ export default function BudgetPage() {
 
               {summary.total.unbudgetedActual > 0 && (
                 <p className="mt-3 text-xs text-[var(--ink-muted)] tabular-nums">
-                  Pengeluaran kategori di luar budget:{' '}
+                  Di luar budget:{' '}
                   <strong className="font-semibold text-[var(--ink-secondary)]">
                     {formatRupiah(summary.total.unbudgetedActual)}
                   </strong>
@@ -308,18 +304,18 @@ export default function BudgetPage() {
               )}
             </section>
 
-            {/* Per-category Budget List (Primary Focus) */}
+            {/* Per-category Budget List */}
             <section
               aria-label="Daftar budget per kategori"
               className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5"
             >
               <div className="mb-3 flex items-center justify-between">
                 <h2 className="text-sm font-bold text-[var(--ink-primary)]">
-                  Daftar Budget per Kategori
+                  Budget Kategori
                 </h2>
                 {!readOnly && (
                   <span className="text-xs text-[var(--ink-muted)]">
-                    Ketuk baris untuk ubah/hapus
+                    Ketuk untuk ubah
                   </span>
                 )}
               </div>
@@ -345,7 +341,7 @@ export default function BudgetPage() {
                         </span>
                         {item.isFixed && (
                           <span className="rounded bg-[var(--bg-subtle)] px-1.5 py-0.5 text-[11px] font-medium text-[var(--ink-muted)]">
-                            Tagihan rutin
+                            Rutin
                           </span>
                         )}
                       </div>
@@ -364,19 +360,18 @@ export default function BudgetPage() {
 
                     <div className="mt-2 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-xs text-[var(--ink-muted)] tabular-nums">
                       <span>
-                        Aktual{' '}
                         <strong className="font-semibold text-[var(--ink-primary)]">
                           {formatRupiah(item.actual)}
                         </strong>{' '}
                         / {formatRupiah(item.limit)}
                       </span>
                       <span>
-                        Forecast:{' '}
+                        Estimasi:{' '}
                         <strong className="font-semibold text-[var(--ink-primary)]">
                           {formatRupiah(item.forecastEom)}
                         </strong>
                         {item.safeDailySpend !== null && (
-                          <> · Aman {formatRupiah(item.safeDailySpend)}/hr</>
+                          <> · {formatRupiah(item.safeDailySpend)}/hr</>
                         )}
                       </span>
                     </div>
@@ -388,16 +383,16 @@ export default function BudgetPage() {
             {/* Interactive Actual vs Budget + Forecast Chart */}
             {chartSeries && (
               <section
-                aria-label="Grafik aktual vs budget dan forecast"
+                aria-label="Grafik aktual vs budget dan estimasi akhir bulan"
                 className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5"
               >
                 <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
                   <div>
                     <h2 className="text-sm font-bold text-[var(--ink-primary)]">
-                      Aktual vs Budget &amp; Forecast
+                      Aktual vs Budget
                     </h2>
                     <p className="text-xs text-[var(--ink-muted)]">
-                      Garis solid = aktual kumulatif, putus-putus = proyeksi akhir bulan
+                      Proyeksi kumulatif sampai akhir bulan
                     </p>
                   </div>
 
@@ -405,7 +400,7 @@ export default function BudgetPage() {
                     aria-label="Pilih cakupan grafik"
                     value={activeScope}
                     onChange={(e) => setSelectedScope(e.target.value)}
-                    className="h-9 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3 text-xs font-semibold text-[var(--ink-primary)]"
+                    className="h-11 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3 text-xs font-semibold text-[var(--ink-primary)]"
                   >
                     <option value="total">Total semua budget</option>
                     {summary.categories.map((c) => (
@@ -419,7 +414,7 @@ export default function BudgetPage() {
                 <ForecastChart
                   points={chartSeries.points}
                   limit={chartSeries.limit}
-                  accentColor={selectedCatMeta?.categoryColor ?? '#0F172A'}
+                  accentColor={selectedCatMeta?.categoryColor}
                 />
               </section>
             )}
@@ -431,19 +426,19 @@ export default function BudgetPage() {
       <SheetDialog
         open={addOpen}
         onClose={() => setAddOpen(false)}
-        title="Tambah Budget Kategori"
-        subtitle="Berlaku mulai bulan berjalan dan otomatis disalin ke bulan berikutnya."
+        title="Tambah Budget"
+        subtitle="Otomatis disalin ke bulan berikutnya."
       >
         <form onSubmit={handleAddBudget} className="space-y-4">
           <div>
             <div className="mb-1.5 flex items-center justify-between">
               <label htmlFor="add-budget-cat" className="text-xs font-medium text-[var(--ink-secondary)]">
-                Kategori pengeluaran
+                Kategori
               </label>
               <button
                 type="button"
                 onClick={() => setCatSheetOpen(true)}
-                className="text-xs font-semibold text-[var(--focus-ring)] hover:underline"
+                className="min-h-8 text-xs font-semibold text-[var(--focus-ring)] hover:underline"
               >
                 + Kategori baru
               </button>
@@ -451,14 +446,14 @@ export default function BudgetPage() {
 
             {availableCategories.length === 0 ? (
               <p className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-3 text-xs text-[var(--ink-muted)]">
-                Semua kategori pengeluaran sudah memiliki budget bulan ini. Buat kategori baru untuk menambah budget lain.
+                Semua kategori pengeluaran sudah punya budget bulan ini.
               </p>
             ) : (
               <select
                 id="add-budget-cat"
                 value={newCatId}
                 onChange={(e) => setNewCatId(e.target.value)}
-                className="h-11 w-full rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3 text-sm text-[var(--ink-primary)]"
+                className="h-12 w-full rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3 text-sm text-[var(--ink-primary)]"
               >
                 {availableCategories.map((c) => (
                   <option key={c.id} value={c.id}>
@@ -480,7 +475,7 @@ export default function BudgetPage() {
               placeholder="1500000"
               value={newLimitStr}
               onChange={(e) => setNewLimitStr(e.target.value.replace(/[^\d]/g, ''))}
-              className="h-11 w-full rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3 text-sm font-semibold tabular-nums text-[var(--ink-primary)]"
+              className="h-12 w-full rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3 text-sm font-semibold tabular-nums text-[var(--ink-primary)]"
               required
             />
           </div>
@@ -495,14 +490,14 @@ export default function BudgetPage() {
             <button
               type="button"
               onClick={() => setAddOpen(false)}
-              className="h-11 rounded-xl border border-[var(--border-strong)] px-4 text-sm font-medium text-[var(--ink-primary)] hover:bg-[var(--bg-subtle)]"
+              className="h-12 rounded-xl border border-[var(--border-strong)] px-4 text-sm font-medium text-[var(--ink-primary)] hover:bg-[var(--bg-subtle)]"
             >
               Batal
             </button>
             <button
               type="submit"
               disabled={saving || availableCategories.length === 0}
-              className="h-11 rounded-xl bg-[var(--accent-primary)] px-5 text-sm font-semibold text-white hover:bg-[var(--accent-primary-hover)] disabled:opacity-55"
+              className="h-12 rounded-xl bg-[var(--accent-primary)] px-5 text-sm font-semibold text-[var(--accent-on-primary)] hover:bg-[var(--accent-primary-hover)] disabled:opacity-55"
             >
               {saving ? 'Menyimpan...' : 'Simpan'}
             </button>
@@ -514,8 +509,8 @@ export default function BudgetPage() {
       <SheetDialog
         open={Boolean(editingBudget)}
         onClose={() => setEditingBudget(null)}
-        title={editingBudget ? `Ubah Budget ${editingBudget.categoryName}` : 'Ubah Budget'}
-        subtitle="Sisa budget, forecast, dan status langsung dihitung ulang."
+        title={editingBudget ? `Budget ${editingBudget.categoryName}` : 'Ubah Budget'}
+        subtitle="Sisa dan estimasi langsung dihitung ulang."
       >
         <form onSubmit={handleUpdateBudget} className="space-y-4">
           <div>
@@ -528,7 +523,7 @@ export default function BudgetPage() {
               inputMode="numeric"
               value={editLimitStr}
               onChange={(e) => setEditLimitStr(e.target.value.replace(/[^\d]/g, ''))}
-              className="h-11 w-full rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3 text-sm font-semibold tabular-nums text-[var(--ink-primary)]"
+              className="h-12 w-full rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3 text-sm font-semibold tabular-nums text-[var(--ink-primary)]"
               required
             />
           </div>
@@ -543,7 +538,7 @@ export default function BudgetPage() {
             <button
               type="button"
               onClick={() => setConfirmDeleteOpen(true)}
-              className="inline-flex h-11 items-center gap-1.5 rounded-xl border border-red-200 bg-[var(--status-danger-bg)] px-3.5 text-sm font-medium text-[var(--status-danger)] hover:bg-red-100"
+              className="inline-flex h-12 items-center gap-1.5 rounded-xl border border-[var(--status-danger-border)] bg-[var(--status-danger-bg)] px-4 text-sm font-medium text-[var(--status-danger)]"
             >
               <Trash2 className="h-4 w-4" aria-hidden="true" />
               Hapus
@@ -552,14 +547,14 @@ export default function BudgetPage() {
               <button
                 type="button"
                 onClick={() => setEditingBudget(null)}
-                className="h-11 rounded-xl border border-[var(--border-strong)] px-4 text-sm font-medium text-[var(--ink-primary)] hover:bg-[var(--bg-subtle)]"
+                className="h-12 rounded-xl border border-[var(--border-strong)] px-4 text-sm font-medium text-[var(--ink-primary)] hover:bg-[var(--bg-subtle)]"
               >
                 Batal
               </button>
               <button
                 type="submit"
                 disabled={saving}
-                className="h-11 rounded-xl bg-[var(--accent-primary)] px-5 text-sm font-semibold text-white hover:bg-[var(--accent-primary-hover)] disabled:opacity-55"
+                className="h-12 rounded-xl bg-[var(--accent-primary)] px-5 text-sm font-semibold text-[var(--accent-on-primary)] hover:bg-[var(--accent-primary-hover)] disabled:opacity-55"
               >
                 {saving ? 'Menyimpan...' : 'Simpan'}
               </button>
@@ -573,7 +568,7 @@ export default function BudgetPage() {
         onClose={() => setConfirmDeleteOpen(false)}
         onConfirm={handleDeleteBudget}
         title={`Hapus budget ${editingBudget?.categoryName ?? ''}?`}
-        description="Hanya batas budget bulan ini (dan bulan berikutnya) yang dihapus. Kategori dan seluruh riwayat transaksi tetap utuh."
+        description="Hanya batas budget yang dihapus. Kategori dan riwayat transaksi tetap utuh."
         confirmLabel="Hapus budget"
         loading={saving}
       />

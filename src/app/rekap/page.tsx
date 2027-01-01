@@ -53,7 +53,6 @@ function RekapContent() {
     [data?.categories]
   );
 
-  // Daily grouped transactions
   const dailyGroups = useMemo(() => {
     const txs = (data?.transactions ?? []).filter(
       (t) => typeFilter === 'all' || t.type === typeFilter
@@ -75,7 +74,6 @@ function RekapContent() {
     return Array.from(map.values()).sort((a, b) => b.date.localeCompare(a.date));
   }, [data?.transactions, typeFilter]);
 
-  // Weekly bars & category breakdown (expenses only)
   const { weeklyBars, categoryBreakdown, breakdownTotal } = useMemo(() => {
     const days = getDaysInMonth(periodMonth);
     const ranges: Array<[number, number]> = [
@@ -169,19 +167,19 @@ function RekapContent() {
     a.click();
     a.remove();
     URL.revokeObjectURL(url);
-    showToast({ text: 'CSV bulan ini berhasil diunduh.' });
+    showToast({ text: 'CSV bulan ini diunduh.' });
   }
 
   return (
     <AppShell>
-      <div className="space-y-6">
+      <div className="space-y-5">
         <header className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h1 className="text-xl font-bold tracking-tight text-[var(--ink-primary)]">
-              Rekap &amp; Talangin
+              Rekap
             </h1>
             <p className="text-xs text-[var(--ink-muted)]">
-              Riwayat harian, perbandingan mingguan, dan piutang talangin
+              Harian, mingguan, dan piutang talangin
             </p>
           </div>
           <div className="flex items-center gap-2">
@@ -190,12 +188,12 @@ function RekapContent() {
               type="button"
               onClick={handleQuickCsvDownload}
               disabled={!data || data.transactions.length === 0}
-              aria-label="Ekspor CSV bulan ini"
-              title="Ekspor CSV bulan ini"
-              className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3 text-xs font-semibold text-[var(--ink-primary)] hover:bg-[var(--bg-subtle)] disabled:cursor-not-allowed disabled:opacity-45"
+              aria-label="Unduh CSV bulan ini"
+              title="Unduh CSV bulan ini"
+              className="inline-flex h-12 items-center gap-1.5 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3.5 text-xs font-semibold text-[var(--ink-primary)] hover:bg-[var(--bg-subtle)] disabled:cursor-not-allowed disabled:opacity-45"
             >
               <Download className="h-4 w-4" aria-hidden="true" />
-              <span className="hidden sm:inline">Ekspor CSV</span>
+              <span className="hidden sm:inline">CSV</span>
             </button>
           </div>
         </header>
@@ -221,8 +219,8 @@ function RekapContent() {
               onClick={() => setTab(item.id)}
               className={
                 tab === item.id
-                  ? 'h-9 rounded-lg bg-[var(--accent-primary)] text-xs font-semibold text-white'
-                  : 'h-9 rounded-lg text-xs font-medium text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]'
+                  ? 'h-11 rounded-lg bg-[var(--accent-primary)] text-xs font-semibold text-[var(--accent-on-primary)]'
+                  : 'h-11 rounded-lg text-xs font-medium text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]'
               }
             >
               {item.label}
@@ -240,8 +238,8 @@ function RekapContent() {
                 onClick={() => setTypeFilter('all')}
                 className={
                   typeFilter === 'all'
-                    ? 'h-8 rounded-lg bg-[var(--accent-primary)] px-3 text-xs font-semibold text-white'
-                    : 'h-8 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 text-xs font-medium text-[var(--ink-secondary)] hover:bg-[var(--bg-subtle)]'
+                    ? 'h-10 rounded-xl bg-[var(--accent-primary)] px-3.5 text-xs font-semibold text-[var(--accent-on-primary)]'
+                    : 'h-10 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3.5 text-xs font-medium text-[var(--ink-secondary)] hover:bg-[var(--bg-subtle)]'
                 }
               >
                 Semua
@@ -253,8 +251,8 @@ function RekapContent() {
                   onClick={() => setTypeFilter(t)}
                   className={
                     typeFilter === t
-                      ? 'h-8 rounded-lg bg-[var(--accent-primary)] px-3 text-xs font-semibold text-white'
-                      : 'h-8 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 text-xs font-medium text-[var(--ink-secondary)] hover:bg-[var(--bg-subtle)]'
+                      ? 'h-10 rounded-xl bg-[var(--accent-primary)] px-3.5 text-xs font-semibold text-[var(--accent-on-primary)]'
+                      : 'h-10 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3.5 text-xs font-medium text-[var(--ink-secondary)] hover:bg-[var(--bg-subtle)]'
                   }
                 >
                   {TRANSACTION_TYPE_LABELS[t]}
@@ -265,10 +263,10 @@ function RekapContent() {
             {dailyGroups.length === 0 ? (
               <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-6 py-12 text-center">
                 <p className="text-sm font-medium text-[var(--ink-primary)]">
-                  Tidak ada transaksi pada filter ini
+                  Tidak ada transaksi
                 </p>
                 <p className="mt-1 text-xs text-[var(--ink-muted)]">
-                  Coba pilih tipe &ldquo;Semua&rdquo; atau pindah ke bulan lain.
+                  Ubah filter tipe atau pilih bulan lain.
                 </p>
               </div>
             ) : (
@@ -283,7 +281,7 @@ function RekapContent() {
                         {formatDateHeaderId(group.date, todayWib)}
                       </h2>
                       <span className="text-xs font-semibold tabular-nums text-[var(--ink-secondary)]">
-                        Pengeluaran: {formatRupiah(group.expenseSubtotal)}
+                        {formatRupiah(group.expenseSubtotal)}
                       </span>
                     </div>
                     <div className="divide-y divide-[var(--border-subtle)]">
@@ -308,19 +306,19 @@ function RekapContent() {
               <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <h2 className="text-sm font-bold text-[var(--ink-primary)]">
-                    Perbandingan Pengeluaran Mingguan
+                    Pengeluaran Mingguan
                   </h2>
                   <p className="text-xs text-[var(--ink-muted)]">
-                    Ketuk batang minggu untuk menyaring rincian kategori di bawah
+                    Ketuk batang untuk saring kategori
                   </p>
                 </div>
                 {selectedWeek !== null && (
                   <button
                     type="button"
                     onClick={() => setSelectedWeek(null)}
-                    className="rounded-lg border border-[var(--border-strong)] px-2.5 py-1 text-xs font-semibold text-[var(--ink-primary)] hover:bg-[var(--bg-subtle)]"
+                    className="h-9 rounded-xl border border-[var(--border-strong)] px-3 text-xs font-semibold text-[var(--ink-primary)] hover:bg-[var(--bg-subtle)]"
                   >
-                    Tampilkan semua minggu
+                    Semua minggu
                   </button>
                 )}
               </div>
@@ -345,7 +343,7 @@ function RekapContent() {
 
               {categoryBreakdown.length === 0 ? (
                 <p className="py-6 text-center text-xs text-[var(--ink-muted)]">
-                  Belum ada pengeluaran pada periode yang dipilih.
+                  Belum ada pengeluaran pada periode ini.
                 </p>
               ) : (
                 <div className="space-y-3">
@@ -390,18 +388,18 @@ function RekapContent() {
                 {formatRupiah(openTalanginTotal)}
               </p>
               <p className="mt-1 text-xs text-[var(--ink-muted)]">
-                Transaksi talangin dicatat terpisah dan tidak memotong budget pribadi.
+                Dicatat terpisah dan tidak memotong budget pribadi.
               </p>
             </div>
 
             <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 sm:p-5">
               <h2 className="mb-3 text-sm font-bold text-[var(--ink-primary)]">
-                Menunggu Pelunasan ({openTalangin.length})
+                Belum Lunas ({openTalangin.length})
               </h2>
 
               {openTalangin.length === 0 ? (
                 <p className="py-6 text-center text-xs text-[var(--ink-muted)]">
-                  Semua talangin sudah lunas. Tidak ada piutang aktif.
+                  Semua talangin sudah lunas.
                 </p>
               ) : (
                 <div className="divide-y divide-[var(--border-subtle)]">
@@ -433,9 +431,9 @@ function RekapContent() {
                             type="button"
                             disabled={markingId === tx.id}
                             onClick={() => handleMarkReimbursed(tx)}
-                            className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-[var(--status-safe)] px-3 text-xs font-semibold text-white hover:bg-emerald-700 disabled:opacity-55"
+                            className="inline-flex h-11 items-center gap-1.5 rounded-xl bg-[var(--status-safe)] px-3.5 text-xs font-semibold text-white disabled:opacity-55"
                           >
-                            <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+                            <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
                             <span>{markingId === tx.id ? 'Menyimpan...' : 'Tandai Lunas'}</span>
                           </button>
                         </div>
@@ -449,7 +447,7 @@ function RekapContent() {
             {settledTalanginMonth.length > 0 && (
               <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 sm:p-5">
                 <h2 className="mb-2 text-sm font-bold text-[var(--ink-primary)]">
-                  Sudah Lunas Bulan Ini ({settledTalanginMonth.length})
+                  Lunas Bulan Ini ({settledTalanginMonth.length})
                 </h2>
                 <div className="divide-y divide-[var(--border-subtle)]">
                   {settledTalanginMonth.map((tx) => (

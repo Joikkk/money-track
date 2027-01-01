@@ -2,10 +2,21 @@
 
 import { useMemo, useState, type FormEvent } from 'react';
 import { useRouter } from 'next/navigation';
-import { Download, LogOut, Pencil, Plus, Trash2 } from 'lucide-react';
+import {
+  Download,
+  LogOut,
+  Monitor,
+  Moon,
+  Pencil,
+  Plus,
+  Sun,
+  Trash2,
+} from 'lucide-react';
 import { AppShell } from '@/components/AppShell';
 import { CategoryFormSheet } from '@/components/CategoryFormSheet';
+import { KeywordEditorSection } from '@/components/KeywordEditorSection';
 import { ConfirmDialog } from '@/components/SheetDialog';
+import { useTheme, type ThemeMode } from '@/components/ThemeProvider';
 import { useWorkspace } from '@/components/WorkspaceProvider';
 import { buildCsvFilename, generateTransactionsCsv } from '@/lib/csv';
 import { getMonthPeriod } from '@/lib/date';
@@ -13,9 +24,16 @@ import { fetchTransactionsByRange, removeCategoryRpc } from '@/lib/db';
 import { createClient } from '@/lib/supabase/client';
 import type { Category } from '@/lib/types';
 
+const THEME_OPTIONS: Array<{ id: ThemeMode; label: string; icon: typeof Sun }> = [
+  { id: 'light', label: 'Terang', icon: Sun },
+  { id: 'dark', label: 'Gelap', icon: Moon },
+  { id: 'system', label: 'Sistem', icon: Monitor },
+];
+
 export default function SettingsPage() {
   const router = useRouter();
   const { data, todayWib, refresh, showToast } = useWorkspace();
+  const { mode, setMode } = useTheme();
 
   const [catSheetOpen, setCatSheetOpen] = useState(false);
   const [editingCat, setEditingCat] = useState<Category | null>(null);
@@ -64,7 +82,7 @@ export default function SettingsPage() {
     if (!data) return;
     if (startDate > endDate) {
       showToast({
-        text: 'Tanggal mulai tidak boleh melebihi tanggal akhir.',
+        text: 'Tanggal mulai harus sebelum tanggal akhir.',
         tone: 'error',
       });
       return;
@@ -83,7 +101,7 @@ export default function SettingsPage() {
       a.click();
       a.remove();
       URL.revokeObjectURL(url);
-      showToast({ text: `Berhasil mengekspor ${txs.length} transaksi ke CSV.` });
+      showToast({ text: `${txs.length} transaksi diekspor ke CSV.` });
     } catch (err) {
       showToast({
         text: err instanceof Error ? err.message : 'Gagal mengekspor CSV.',
@@ -104,15 +122,56 @@ export default function SettingsPage() {
 
   return (
     <AppShell>
-      <div className="space-y-6">
+      <div className="space-y-5">
         <header>
           <h1 className="text-xl font-bold tracking-tight text-[var(--ink-primary)]">
             Pengaturan
           </h1>
           <p className="text-xs text-[var(--ink-muted)]">
-            Kelola kategori, ekspor data CSV, dan sesi akun pribadi
+            Tampilan, kategori, kata kunci chat, dan ekspor data
           </p>
         </header>
+
+        {/* Theme Switcher */}
+        <section
+          aria-label="Mode tampilan"
+          className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5"
+        >
+          <h2 className="text-sm font-bold text-[var(--ink-primary)]">Tampilan</h2>
+          <p className="mt-0.5 text-xs text-[var(--ink-muted)]">
+            Pilih mode terang, gelap, atau ikuti perangkat.
+          </p>
+          <div
+            role="radiogroup"
+            aria-label="Pilih mode tampilan"
+            className="mt-3.5 grid grid-cols-3 gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-1"
+          >
+            {THEME_OPTIONS.map((opt) => {
+              const Icon = opt.icon;
+              const active = mode === opt.id;
+              return (
+                <button
+                  key={opt.id}
+                  type="button"
+                  role="radio"
+                  aria-checked={active}
+                  onClick={() => setMode(opt.id)}
+                  className={
+                    active
+                      ? 'flex h-12 items-center justify-center gap-2 rounded-lg bg-[var(--accent-primary)] text-xs font-semibold text-[var(--accent-on-primary)]'
+                      : 'flex h-12 items-center justify-center gap-2 rounded-lg text-xs font-medium text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]'
+                  }
+                >
+                  <Icon className="h-4 w-4" aria-hidden="true" />
+                  <span>{opt.label}</span>
+                </button>
+              );
+            })}
+          </div>
+        </section>
+
+        {/* Keyword Editor & Live Simulator */}
+        <KeywordEditorSection />
 
         {/* Manage Categories */}
         <section
@@ -122,10 +181,10 @@ export default function SettingsPage() {
           <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
             <div>
               <h2 className="text-sm font-bold text-[var(--ink-primary)]">
-                Kelola Kategori
+                Kategori
               </h2>
               <p className="text-xs text-[var(--ink-muted)]">
-                Kategori yang sudah memiliki transaksi akan diarsipkan agar riwayat tetap utuh.
+                Kategori yang pernah dipakai akan diarsipkan agar riwayat aman.
               </p>
             </div>
             <button
@@ -134,7 +193,7 @@ export default function SettingsPage() {
                 setEditingCat(null);
                 setCatSheetOpen(true);
               }}
-              className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-[var(--accent-primary)] px-3.5 text-xs font-semibold text-white hover:bg-[var(--accent-primary-hover)]"
+              className="inline-flex h-12 items-center gap-1.5 rounded-xl bg-[var(--accent-primary)] px-4 text-xs font-semibold text-[var(--accent-on-primary)] hover:bg-[var(--accent-primary-hover)]"
             >
               <Plus className="h-4 w-4" aria-hidden="true" />
               <span>Kategori baru</span>
@@ -163,17 +222,17 @@ export default function SettingsPage() {
                         </span>
                         {cat.is_fixed && (
                           <span className="rounded bg-[var(--bg-subtle)] px-1.5 py-0.5 text-[11px] font-medium text-[var(--ink-muted)]">
-                            Tagihan rutin
+                            Rutin
                           </span>
                         )}
                         {isSystem && (
                           <span className="rounded bg-[var(--bg-subtle)] px-1.5 py-0.5 text-[11px] font-medium text-[var(--ink-muted)]">
-                            Bawaan sistem
+                            Sistem
                           </span>
                         )}
                       </div>
                       <p className="text-xs text-[var(--ink-muted)] tabular-nums">
-                        {kwCount} kata kunci chat
+                        {kwCount} kata kunci
                       </p>
                     </div>
                   </div>
@@ -186,18 +245,18 @@ export default function SettingsPage() {
                         setEditingCat(cat);
                         setCatSheetOpen(true);
                       }}
-                      className="flex h-9 w-9 items-center justify-center rounded-lg border border-[var(--border-subtle)] text-[var(--ink-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--ink-primary)]"
+                      className="flex h-12 w-12 items-center justify-center rounded-xl border border-[var(--border-subtle)] text-[var(--ink-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--ink-primary)]"
                     >
-                      <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+                      <Pencil className="h-4 w-4" aria-hidden="true" />
                     </button>
                     {!isSystem && (
                       <button
                         type="button"
                         aria-label={`Hapus kategori ${cat.name}`}
                         onClick={() => setDeletingCat(cat)}
-                        className="flex h-9 w-9 items-center justify-center rounded-lg border border-[var(--border-subtle)] text-[var(--status-danger)] hover:bg-[var(--status-danger-bg)]"
+                        className="flex h-12 w-12 items-center justify-center rounded-xl border border-[var(--border-subtle)] text-[var(--status-danger)] hover:bg-[var(--status-danger-bg)]"
                       >
-                        <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                        <Trash2 className="h-4 w-4" aria-hidden="true" />
                       </button>
                     )}
                   </div>
@@ -214,34 +273,34 @@ export default function SettingsPage() {
         >
           <h2 className="text-sm font-bold text-[var(--ink-primary)]">Ekspor CSV</h2>
           <p className="mt-0.5 text-xs text-[var(--ink-muted)]">
-            Format UTF-8 BOM, kolom ringkas, nominal angka polos siap di-SUM di Excel dan Google Sheets.
+            Siap dibuka di Excel &amp; Google Sheets, nominal angka polos.
           </p>
 
           <form onSubmit={handleExportCsv} className="mt-4 space-y-4">
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div>
                 <label htmlFor="csv-start" className="mb-1.5 block text-xs font-medium text-[var(--ink-secondary)]">
-                  Tanggal mulai
+                  Dari tanggal
                 </label>
                 <input
                   id="csv-start"
                   type="date"
                   value={startDate}
                   onChange={(e) => setStartDate(e.target.value)}
-                  className="h-11 w-full rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3 text-sm tabular-nums text-[var(--ink-primary)]"
+                  className="h-12 w-full rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3.5 text-sm tabular-nums text-[var(--ink-primary)]"
                   required
                 />
               </div>
               <div>
                 <label htmlFor="csv-end" className="mb-1.5 block text-xs font-medium text-[var(--ink-secondary)]">
-                  Tanggal akhir
+                  Sampai tanggal
                 </label>
                 <input
                   id="csv-end"
                   type="date"
                   value={endDate}
                   onChange={(e) => setEndDate(e.target.value)}
-                  className="h-11 w-full rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3 text-sm tabular-nums text-[var(--ink-primary)]"
+                  className="h-12 w-full rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3.5 text-sm tabular-nums text-[var(--ink-primary)]"
                   required
                 />
               </div>
@@ -250,30 +309,30 @@ export default function SettingsPage() {
             <button
               type="submit"
               disabled={exporting}
-              className="inline-flex h-11 items-center gap-2 rounded-xl bg-[var(--accent-primary)] px-4 text-sm font-semibold text-white hover:bg-[var(--accent-primary-hover)] disabled:opacity-55"
+              className="inline-flex h-12 items-center gap-2 rounded-xl bg-[var(--accent-primary)] px-5 text-sm font-semibold text-[var(--accent-on-primary)] hover:bg-[var(--accent-primary-hover)] disabled:opacity-55"
             >
               <Download className="h-4 w-4" aria-hidden="true" />
-              <span>{exporting ? 'Menyiapkan CSV...' : 'Unduh CSV'}</span>
+              <span>{exporting ? 'Menyiapkan...' : 'Unduh CSV'}</span>
             </button>
           </form>
         </section>
 
         {/* Account Info & Logout */}
         <section
-          aria-label="Informasi akun"
+          aria-label="Akun"
           className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5"
         >
           <div>
-            <h2 className="text-sm font-bold text-[var(--ink-primary)]">Akun Pribadi</h2>
+            <h2 className="text-sm font-bold text-[var(--ink-primary)]">Akun</h2>
             <p className="mt-0.5 text-xs text-[var(--ink-muted)]">
-              {data?.email || 'Masuk sebagai pengguna terautentikasi'}
+              {data?.email || 'Akun pribadi aktif'}
             </p>
           </div>
           <button
             type="button"
             disabled={loggingOut}
             onClick={handleLogout}
-            className="inline-flex h-10 items-center gap-2 rounded-xl border border-red-200 bg-[var(--status-danger-bg)] px-4 text-xs font-semibold text-[var(--status-danger)] hover:bg-red-100 disabled:opacity-55"
+            className="inline-flex h-12 items-center gap-2 rounded-xl border border-[var(--status-danger-border)] bg-[var(--status-danger-bg)] px-4 text-xs font-semibold text-[var(--status-danger)] disabled:opacity-55"
           >
             <LogOut className="h-4 w-4" aria-hidden="true" />
             <span>{loggingOut ? 'Keluar...' : 'Keluar'}</span>
@@ -291,8 +350,8 @@ export default function SettingsPage() {
         open={Boolean(deletingCat)}
         onClose={() => setDeletingCat(null)}
         onConfirm={handleDeleteCategory}
-        title={`Hapus kategori "${deletingCat?.name ?? ''}"?`}
-        description="Jika belum pernah dipakai, kategori akan dihapus permanen. Jika sudah memiliki transaksi atau budget bulan lampau, kategori diarsipkan dan riwayat tetap tersimpan."
+        title={`Hapus "${deletingCat?.name ?? ''}"?`}
+        description="Kategori yang belum pernah dipakai dihapus permanen. Yang sudah punya transaksi akan diarsipkan agar riwayat tetap aman."
         confirmLabel="Hapus kategori"
         loading={busyDelete}
       />

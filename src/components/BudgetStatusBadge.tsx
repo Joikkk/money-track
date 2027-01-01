@@ -12,7 +12,7 @@ export function BudgetStatusBadge({
     return (
       <span className="inline-flex items-center rounded-md bg-[var(--status-danger-bg)] px-2 py-0.5 text-xs font-semibold text-[var(--status-danger)] tabular-nums">
         {overageAmount && overageAmount > 0
-          ? `Diprediksi lewat ${formatRupiah(overageAmount)}`
+          ? `Overbudget +${formatRupiah(overageAmount)}`
           : 'Overbudget'}
       </span>
     );
@@ -33,6 +33,6 @@ export function BudgetStatusBadge({
 
 export function getStatusBarColor(status: BudgetStatus): string {
   if (status === 'overbudget') return 'bg-[var(--status-danger)]';
-  if (status === 'warning') return 'bg-amber-500';
+  if (status === 'warning') return 'bg-[var(--status-warning)]';
   return 'bg-[var(--status-safe)]';
 }

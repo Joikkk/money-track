@@ -249,7 +249,7 @@ export function CategoryFormSheet({
             </p>
 
             {conflicts.length > 0 && (
-              <div className="mt-2.5 rounded-xl border border-amber-200 bg-[var(--status-warning-bg)] p-3 text-xs text-[var(--status-warning)]">
+              <div className="mt-2.5 rounded-xl border border-[var(--status-warning-border)] bg-[var(--status-warning-bg)] p-3 text-xs text-[var(--status-warning)]">
                 <div className="flex items-start gap-2">
                   <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
                   <div className="space-y-1.5">
@@ -267,7 +267,7 @@ export function CategoryFormSheet({
                         type="checkbox"
                         checked={allowTransfer}
                         onChange={(e) => setAllowTransfer(e.target.checked)}
-                        className="h-4 w-4 accent-[var(--accent-primary)]"
+                        className="h-4 w-4 accent-[var(--brand-emerald)]"
                       />
                       <span>Pindahkan kata kunci di atas ke kategori baru ini</span>
                     </label>
@@ -288,14 +288,14 @@ export function CategoryFormSheet({
           <button
             type="button"
             onClick={onClose}
-            className="h-11 rounded-xl border border-[var(--border-strong)] px-4 text-sm font-medium text-[var(--ink-primary)] hover:bg-[var(--bg-subtle)]"
+            className="h-12 rounded-xl border border-[var(--border-strong)] px-4 text-sm font-medium text-[var(--ink-primary)] hover:bg-[var(--bg-subtle)]"
           >
             Batal
           </button>
           <button
             type="submit"
             disabled={saving}
-            className="h-11 rounded-xl bg-[var(--accent-primary)] px-5 text-sm font-semibold text-white hover:bg-[var(--accent-primary-hover)] disabled:opacity-55"
+            className="h-12 rounded-xl bg-[var(--accent-primary)] px-5 text-sm font-semibold text-[var(--accent-on-primary)] hover:bg-[var(--accent-primary-hover)] disabled:opacity-55"
           >
             {saving ? 'Menyimpan...' : 'Simpan'}
           </button>

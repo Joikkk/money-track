@@ -38,14 +38,14 @@ export default function HomePage() {
 
   return (
     <AppShell>
-      <div className="space-y-6">
+      <div className="space-y-5">
         <header className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h1 className="text-xl font-bold tracking-tight text-[var(--ink-primary)]">
               Ringkasan
             </h1>
             <p className="text-xs text-[var(--ink-muted)]">
-              Catat secepat chat, pantau batas budget bulan ini
+              Pengeluaran &amp; estimasi bulan ini
             </p>
           </div>
           <MonthSwitcher />
@@ -54,13 +54,13 @@ export default function HomePage() {
         {error && (
           <div
             role="alert"
-            className="flex items-center justify-between gap-3 rounded-2xl border border-red-200 bg-[var(--status-danger-bg)] p-4 text-sm text-[var(--status-danger)]"
+            className="flex items-center justify-between gap-3 rounded-2xl border border-[var(--status-danger-border)] bg-[var(--status-danger-bg)] p-4 text-sm text-[var(--status-danger)]"
           >
             <span>{error}</span>
             <button
               type="button"
               onClick={() => refresh()}
-              className="shrink-0 rounded-lg bg-white px-3 py-1.5 text-xs font-semibold text-[var(--ink-primary)] border border-[var(--border-subtle)]"
+              className="h-10 shrink-0 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3.5 text-xs font-semibold text-[var(--ink-primary)]"
             >
               Muat ulang
             </button>
@@ -74,7 +74,7 @@ export default function HomePage() {
           </div>
         ) : summary ? (
           <>
-            {/* Primary monthly spending & budget overview */}
+            {/* Monthly spending & automatic budget summary */}
             <section
               aria-label="Ringkasan pengeluaran bulan ini"
               className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5"
@@ -82,7 +82,7 @@ export default function HomePage() {
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div>
                   <p className="text-xs font-medium text-[var(--ink-muted)]">
-                    Total pengeluaran bulan ini
+                    Total pengeluaran
                   </p>
                   <p className="mt-1 text-3xl font-bold tracking-tight tabular-nums text-[var(--ink-primary)]">
                     {formatRupiah(summary.total.totalExpense)}
@@ -104,16 +104,15 @@ export default function HomePage() {
                 )}
               </div>
 
-              {/* Cashflow line */}
               <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-1.5 border-t border-[var(--border-subtle)] pt-3.5 text-xs">
                 <span className="text-[var(--ink-muted)]">
-                  Pemasukan{' '}
+                  Masuk{' '}
                   <strong className="font-semibold tabular-nums text-[var(--status-safe)]">
                     +{formatRupiah(summary.total.totalIncome)}
                   </strong>
                 </span>
                 <span className="text-[var(--ink-muted)]">
-                  Arus kas bersih{' '}
+                  Selisih{' '}
                   <strong className="font-semibold tabular-nums text-[var(--ink-primary)]">
                     {formatRupiah(summary.total.netCashflow)}
                   </strong>
@@ -125,18 +124,17 @@ export default function HomePage() {
                   >
                     <HandCoins className="h-3.5 w-3.5" aria-hidden="true" />
                     <span className="tabular-nums">
-                      Talangin aktif {formatRupiah(openTalanginTotal)}
+                      Talangin {formatRupiah(openTalanginTotal)}
                     </span>
                   </Link>
                 )}
               </div>
 
-              {/* Automatic total budget bar OR empty CTA */}
               {summary.total.hasBudgets ? (
                 <div className="mt-4 space-y-2 border-t border-[var(--border-subtle)] pt-4">
                   <div className="flex items-baseline justify-between gap-2 text-xs">
                     <span className="font-medium text-[var(--ink-secondary)]">
-                      Progres total budget (otomatis)
+                      Total budget
                     </span>
                     <span className="font-semibold tabular-nums text-[var(--ink-primary)]">
                       {formatRupiah(summary.total.budgetedActual)} /{' '}
@@ -161,14 +159,14 @@ export default function HomePage() {
                   <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--ink-muted)]">
                     <span className="inline-flex items-center gap-1 tabular-nums">
                       <TrendingUp className="h-3.5 w-3.5" aria-hidden="true" />
-                      Forecast akhir bulan:{' '}
+                      Estimasi Akhir Bulan:{' '}
                       <strong className="font-semibold text-[var(--ink-primary)]">
                         {formatRupiah(summary.total.forecastEom)}
                       </strong>
                     </span>
                     {summary.total.safeDailySpend !== null && (
                       <span className="tabular-nums">
-                        Aman/hari:{' '}
+                        Batas harian:{' '}
                         <strong className="font-semibold text-[var(--ink-primary)]">
                           {formatRupiah(summary.total.safeDailySpend)}
                         </strong>
@@ -184,11 +182,11 @@ export default function HomePage() {
               ) : (
                 <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-[var(--border-subtle)] pt-4">
                   <p className="text-xs text-[var(--ink-muted)]">
-                    Belum ada budget kategori untuk bulan ini.
+                    Belum ada budget kategori bulan ini.
                   </p>
                   <Link
                     href="/budget"
-                    className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-[var(--accent-primary)] px-3.5 text-xs font-semibold text-white hover:bg-[var(--accent-primary-hover)]"
+                    className="inline-flex h-11 items-center gap-1.5 rounded-xl bg-[var(--accent-primary)] px-4 text-xs font-semibold text-[var(--accent-on-primary)] hover:bg-[var(--accent-primary-hover)]"
                   >
                     <span>Buat budget pertama</span>
                     <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
@@ -197,7 +195,7 @@ export default function HomePage() {
               )}
             </section>
 
-            {/* Per-category budget progress list */}
+            {/* Per-category budget progress */}
             {summary.categories.length > 0 && (
               <section
                 aria-label="Budget per kategori"
@@ -205,13 +203,13 @@ export default function HomePage() {
               >
                 <div className="mb-3.5 flex items-center justify-between gap-2">
                   <h2 className="text-sm font-bold text-[var(--ink-primary)]">
-                    Budget per Kategori
+                    Budget Kategori
                   </h2>
                   <Link
                     href="/budget"
-                    className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]"
+                    className="inline-flex min-h-9 items-center gap-1 text-xs font-semibold text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]"
                   >
-                    <span>Grafik &amp; Kelola</span>
+                    <span>Grafik &amp; Atur</span>
                     <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
                   </Link>
                 </div>
@@ -263,19 +261,19 @@ export default function HomePage() {
                 </h2>
                 <Link
                   href="/rekap"
-                  className="text-xs font-semibold text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]"
+                  className="inline-flex min-h-9 items-center text-xs font-semibold text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]"
                 >
-                  Lihat semua
+                  Semua
                 </Link>
               </div>
 
               {recentTxs.length === 0 ? (
                 <div className="px-2 py-8 text-center">
                   <p className="text-sm font-medium text-[var(--ink-primary)]">
-                    Belum ada transaksi bulan ini
+                    Belum ada transaksi
                   </p>
                   <p className="mt-1 text-xs text-[var(--ink-muted)]">
-                    Ketik langsung di kolom bawah, misalnya &ldquo;kopi 25k qris&rdquo; atau &ldquo;+gaji 5jt&rdquo;.
+                    Ketik &ldquo;Makan 50rb qris&rdquo; di kolom bawah untuk mulai mencatat.
                   </p>
                 </div>
               ) : (

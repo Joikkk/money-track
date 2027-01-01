@@ -121,7 +121,7 @@ export function EditTxSheet() {
                   onClick={() => setType(t)}
                   className={
                     type === t
-                      ? 'h-9 rounded-xl bg-[var(--accent-primary)] px-2.5 text-xs font-semibold text-white'
+                      ? 'h-9 rounded-xl bg-[var(--accent-primary)] px-2.5 text-xs font-semibold text-[var(--accent-on-primary)]'
                       : 'h-9 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 text-xs font-medium text-[var(--ink-secondary)] hover:bg-[var(--bg-subtle)]'
                   }
                 >
@@ -248,7 +248,7 @@ export function EditTxSheet() {
             <button
               type="button"
               onClick={() => setConfirmOpen(true)}
-              className="inline-flex h-11 items-center gap-1.5 rounded-xl border border-red-200 bg-[var(--status-danger-bg)] px-3.5 text-sm font-medium text-[var(--status-danger)] transition-colors hover:bg-red-100"
+              className="inline-flex h-12 items-center gap-1.5 rounded-xl border border-[var(--status-danger-border)] bg-[var(--status-danger-bg)] px-4 text-sm font-medium text-[var(--status-danger)]"
             >
               <Trash2 className="h-4 w-4" aria-hidden="true" />
               Hapus
@@ -258,14 +258,14 @@ export function EditTxSheet() {
               <button
                 type="button"
                 onClick={() => setEditingTx(null)}
-                className="h-11 rounded-xl border border-[var(--border-strong)] px-4 text-sm font-medium text-[var(--ink-primary)] hover:bg-[var(--bg-subtle)]"
+                className="h-12 rounded-xl border border-[var(--border-strong)] px-4 text-sm font-medium text-[var(--ink-primary)] hover:bg-[var(--bg-subtle)]"
               >
                 Batal
               </button>
               <button
                 type="submit"
                 disabled={saving}
-                className="h-11 rounded-xl bg-[var(--accent-primary)] px-5 text-sm font-semibold text-white hover:bg-[var(--accent-primary-hover)] disabled:opacity-55"
+                className="h-12 rounded-xl bg-[var(--accent-primary)] px-5 text-sm font-semibold text-[var(--accent-on-primary)] hover:bg-[var(--accent-primary-hover)] disabled:opacity-55"
               >
                 {saving ? 'Menyimpan...' : 'Simpan'}
               </button>

@@ -261,6 +261,25 @@ export async function upsertCategoryKeyword(
   if (error) throw error;
 }
 
+export async function updateCategoryKeyword(
+  id: string,
+  patch: { keyword?: string; priority?: number; category_id?: string }
+): Promise<void> {
+  const supabase = createClient();
+  const body: Record<string, unknown> = {};
+  if (patch.keyword !== undefined) body.keyword = patch.keyword.trim().toLowerCase();
+  if (patch.priority !== undefined) body.priority = Math.round(patch.priority);
+  if (patch.category_id !== undefined) body.category_id = patch.category_id;
+  const { error } = await supabase.from('category_keywords').update(body).eq('id', id);
+  if (error) throw error;
+}
+
+export async function deleteCategoryKeyword(id: string): Promise<void> {
+  const supabase = createClient();
+  const { error } = await supabase.from('category_keywords').delete().eq('id', id);
+  if (error) throw error;
+}
+
 export async function saveCategory(params: {
   userId: string;
   existingId?: string;

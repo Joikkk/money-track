@@ -1,15 +1,12 @@
 'use client';
 
-import { useState, type KeyboardEvent } from 'react';
+import { useMemo, useState, type KeyboardEvent } from 'react';
 import { AlertCircle, Plus, SendHorizontal, Sparkles } from 'lucide-react';
 import { insertTransactions, upsertCategoryKeyword } from '@/lib/db';
 import { formatShortDateId } from '@/lib/date';
 import { formatRupiah } from '@/lib/format';
 import { parseChatInput } from '@/lib/parser';
-import {
-  TRANSACTION_TYPE_LABELS,
-  type ParsedItem,
-} from '@/lib/types';
+import { TRANSACTION_TYPE_LABELS, type ParsedItem } from '@/lib/types';
 import { useWorkspace } from './WorkspaceProvider';
 
 interface PreviewDraft extends ParsedItem {
@@ -21,6 +18,13 @@ interface PreviewDraft extends ParsedItem {
 interface ChatInputBarProps {
   onOpenManual: () => void;
 }
+
+const QUICK_CHIPS = [
+  'Makan 50rb qris',
+  'Kopi 25k',
+  'Parkir 5k cash',
+  '+Gaji 5jt',
+] as const;
 
 function suggestKeyword(description: string): string {
   const words = description
@@ -38,6 +42,20 @@ export function ChatInputBar({ onOpenManual }: ChatInputBarProps) {
   const [drafts, setDrafts] = useState<PreviewDraft[] | null>(null);
 
   const activeCategories = (data?.categories ?? []).filter((c) => !c.archived_at);
+
+  const liveHint = useMemo(() => {
+    if (!data || !input.trim() || drafts) return null;
+    const res = parseChatInput(input, data.categories, data.keywords, todayWib);
+    if (res.items.length === 0) return null;
+    if (res.items.length === 1) {
+      const it = res.items[0];
+      if (!it.amount) return 'Tambahkan nominal agar bisa disimpan';
+      return res.canAutoSave
+        ? `${it.categoryName ?? 'Pindah Dana'} · ${formatRupiah(it.amount)}`
+        : 'Kategori baru — akan muncul pratinjau';
+    }
+    return `${res.items.length} item siap diproses`;
+  }, [data, input, drafts, todayWib]);
 
   async function handleParseAndSubmit() {
     const trimmed = input.trim();
@@ -68,10 +86,10 @@ export function ChatInputBar({ onOpenManual }: ChatInputBarProps) {
         const summaryText =
           inserted.length === 1
             ? `Tersimpan: ${first.description} ${formatRupiah(first.amount)}`
-            : `Tersimpan ${inserted.length} transaksi sekaligus`;
+            : `Tersimpan ${inserted.length} transaksi`;
         showToast({
           text: summaryText,
-          actionLabel: first ? 'Edit' : undefined,
+          actionLabel: first ? 'Ubah' : undefined,
           onAction: first ? () => setEditingTx(first) : undefined,
         });
       } catch (err) {
@@ -85,7 +103,6 @@ export function ChatInputBar({ onOpenManual }: ChatInputBarProps) {
       return;
     }
 
-    // Show Preview Card for confirmation
     setDrafts(
       result.items.map((item) => ({
         ...item,
@@ -134,7 +151,6 @@ export function ChatInputBar({ onOpenManual }: ChatInputBarProps) {
         }))
       );
 
-      // Persist new keywords if checked
       for (const d of drafts) {
         if (d.saveKeyword && d.categoryId && d.keywordText.trim()) {
           await upsertCategoryKeyword(data.userId, d.categoryId, d.keywordText.trim(), 0);
@@ -168,22 +184,22 @@ export function ChatInputBar({ onOpenManual }: ChatInputBarProps) {
   }
 
   return (
-    <div className="sticky bottom-16 z-20 md:bottom-4">
+    <div className="sticky bottom-[4.5rem] z-20 space-y-2 md:bottom-4">
       {drafts && (
         <div
-          className="mb-2.5 rounded-2xl border border-[var(--border-strong)] bg-[var(--bg-surface)] p-4 shadow-lg"
+          className="rounded-2xl border border-[var(--border-strong)] bg-[var(--bg-surface)] p-4 shadow-lg"
           role="region"
           aria-label="Konfirmasi transaksi"
         >
           <div className="mb-3 flex items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <Sparkles className="h-4 w-4 text-[var(--status-warning)]" aria-hidden="true" />
-              <h2 className="text-sm font-semibold text-[var(--ink-primary)]">
+              <h2 className="text-sm font-bold text-[var(--ink-primary)]">
                 Konfirmasi Transaksi
               </h2>
             </div>
             <span className="text-xs text-[var(--ink-muted)]">
-              Periksa nominal atau kategori
+              Cek kategori atau nominal
             </span>
           </div>
 
@@ -217,7 +233,7 @@ export function ChatInputBar({ onOpenManual }: ChatInputBarProps) {
                           amountInput: e.target.value.replace(/[^\d]/g, ''),
                         })
                       }
-                      className={`h-9 w-28 rounded-lg border bg-[var(--bg-surface)] px-2.5 text-right text-sm font-semibold tabular-nums ${
+                      className={`h-11 w-28 rounded-xl border bg-[var(--bg-surface)] px-2.5 text-right text-sm font-semibold tabular-nums ${
                         item.validationError
                           ? 'border-[var(--status-danger)] text-[var(--status-danger)]'
                           : 'border-[var(--border-strong)] text-[var(--ink-primary)]'
@@ -234,7 +250,7 @@ export function ChatInputBar({ onOpenManual }: ChatInputBarProps) {
                 )}
 
                 {item.type !== 'pindah_dana' && (
-                  <div className="mt-2.5 space-y-2">
+                  <div className="mt-2.5 space-y-2.5">
                     <div className="flex items-center gap-2">
                       <label
                         htmlFor={`cat-${item.tempId}`}
@@ -248,7 +264,7 @@ export function ChatInputBar({ onOpenManual }: ChatInputBarProps) {
                         onChange={(e) =>
                           updateDraft(item.tempId, { categoryId: e.target.value })
                         }
-                        className="h-9 flex-1 rounded-lg border border-[var(--border-strong)] bg-[var(--bg-surface)] px-2.5 text-xs font-medium text-[var(--ink-primary)]"
+                        className="h-11 flex-1 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3 text-xs font-medium text-[var(--ink-primary)]"
                       >
                         {activeCategories.map((c) => (
                           <option key={c.id} value={c.id}>
@@ -259,17 +275,17 @@ export function ChatInputBar({ onOpenManual }: ChatInputBarProps) {
                     </div>
 
                     {item.isCategoryUnknown && (
-                      <div className="flex flex-wrap items-center gap-2 pt-0.5">
-                        <label className="inline-flex cursor-pointer items-center gap-1.5 text-xs text-[var(--ink-secondary)]">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <label className="inline-flex min-h-10 cursor-pointer items-center gap-2 text-xs text-[var(--ink-secondary)]">
                           <input
                             type="checkbox"
                             checked={item.saveKeyword}
                             onChange={(e) =>
                               updateDraft(item.tempId, { saveKeyword: e.target.checked })
                             }
-                            className="h-4 w-4 accent-[var(--accent-primary)]"
+                            className="h-4 w-4 accent-[var(--brand-emerald)]"
                           />
-                          <span>Simpan kata kunci baru</span>
+                          <span>Ingat kata kunci ini</span>
                         </label>
                         {item.saveKeyword && (
                           <input
@@ -280,7 +296,7 @@ export function ChatInputBar({ onOpenManual }: ChatInputBarProps) {
                               updateDraft(item.tempId, { keywordText: e.target.value })
                             }
                             placeholder="kata kunci"
-                            className="h-8 w-36 rounded-lg border border-[var(--border-strong)] bg-[var(--bg-surface)] px-2 text-xs text-[var(--ink-primary)]"
+                            className="h-10 w-36 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface)] px-2.5 text-xs text-[var(--ink-primary)]"
                           />
                         )}
                       </div>
@@ -295,7 +311,7 @@ export function ChatInputBar({ onOpenManual }: ChatInputBarProps) {
             <button
               type="button"
               onClick={() => setDrafts(null)}
-              className="h-9 rounded-xl border border-[var(--border-strong)] px-3.5 text-xs font-medium text-[var(--ink-primary)] hover:bg-[var(--bg-subtle)]"
+              className="h-11 rounded-xl border border-[var(--border-strong)] px-4 text-xs font-semibold text-[var(--ink-primary)] hover:bg-[var(--bg-subtle)]"
             >
               Batal
             </button>
@@ -303,11 +319,33 @@ export function ChatInputBar({ onOpenManual }: ChatInputBarProps) {
               type="button"
               disabled={!canConfirmDrafts || submitting}
               onClick={handleConfirmDrafts}
-              className="h-9 rounded-xl bg-[var(--accent-primary)] px-4 text-xs font-semibold text-white hover:bg-[var(--accent-primary-hover)] disabled:cursor-not-allowed disabled:opacity-55"
+              className="h-11 rounded-xl bg-[var(--accent-primary)] px-5 text-xs font-semibold text-[var(--accent-on-primary)] hover:bg-[var(--accent-primary-hover)] disabled:cursor-not-allowed disabled:opacity-55"
             >
               {submitting ? 'Menyimpan...' : 'Simpan'}
             </button>
           </div>
+        </div>
+      )}
+
+      {/* Quick chips when idle OR live parsing hint while typing */}
+      {!drafts && (
+        <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
+          {liveHint ? (
+            <span className="inline-flex h-7 items-center rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 text-xs font-medium tabular-nums text-[var(--ink-secondary)]">
+              {liveHint}
+            </span>
+          ) : (
+            QUICK_CHIPS.map((chip) => (
+              <button
+                key={chip}
+                type="button"
+                onClick={() => setInput(chip)}
+                className="inline-flex h-8 shrink-0 items-center rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 text-xs font-medium text-[var(--ink-secondary)] transition-colors hover:border-[var(--border-strong)] hover:text-[var(--ink-primary)]"
+              >
+                {chip}
+              </button>
+            ))
+          )}
         </div>
       )}
 
@@ -316,8 +354,8 @@ export function ChatInputBar({ onOpenManual }: ChatInputBarProps) {
           type="button"
           onClick={onOpenManual}
           aria-label="Input transaksi manual"
-          title="Input manual terstruktur"
-          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--ink-primary)] transition-colors hover:bg-[var(--bg-subtle)]"
+          title="Input manual"
+          className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--ink-primary)] transition-colors hover:bg-[var(--bg-subtle)]"
         >
           <Plus className="h-5 w-5" aria-hidden="true" />
         </button>
@@ -328,8 +366,8 @@ export function ChatInputBar({ onOpenManual }: ChatInputBarProps) {
           onChange={(e) => setInput(e.target.value)}
           onKeyDown={handleKeyDown}
           aria-label="Catat transaksi cepat"
-          placeholder='Ketik cepat: "kopi 25k qris", "+gaji 5jt", "makan 100k talangin 50k"'
-          className="max-h-28 min-h-11 flex-1 resize-none bg-transparent py-2.5 text-sm text-[var(--ink-primary)] placeholder:text-[var(--ink-muted)] focus:outline-none"
+          placeholder='Tulis cepat: "Makan 50rb qris"'
+          className="max-h-28 min-h-12 flex-1 resize-none bg-transparent py-3 text-sm text-[var(--ink-primary)] placeholder:text-[var(--ink-muted)] focus:outline-none"
         />
 
         <button
@@ -337,7 +375,7 @@ export function ChatInputBar({ onOpenManual }: ChatInputBarProps) {
           disabled={!input.trim() || submitting}
           onClick={handleParseAndSubmit}
           aria-label="Kirim transaksi"
-          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[var(--accent-primary)] text-white transition-colors hover:bg-[var(--accent-primary-hover)] disabled:cursor-not-allowed disabled:opacity-45"
+          className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-[var(--accent-primary)] text-[var(--accent-on-primary)] transition-colors hover:bg-[var(--accent-primary-hover)] disabled:cursor-not-allowed disabled:opacity-45"
         >
           <SendHorizontal className="h-4 w-4" aria-hidden="true" />
         </button>
