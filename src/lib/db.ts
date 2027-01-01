@@ -393,6 +393,20 @@ export interface NewTransactionInput {
   split_group_id?: string | null;
 }
 
+function triggerSheetsSync(payload: Record<string, unknown>): void {
+  if (typeof window === 'undefined') return;
+  try {
+    void fetch('/api/sheets-sync', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+      keepalive: true,
+    }).catch(() => {});
+  } catch {
+    // Non-blocking best-effort sync
+  }
+}
+
 export async function insertTransactions(
   userId: string,
   rows: NewTransactionInput[],
@@ -438,7 +452,11 @@ export async function insertTransactions(
 
   const { data, error } = await supabase.from('transactions').insert(payload).select('*');
   if (error) throw new Error(error.message);
-  return (data ?? []).map((t) => ({ ...t, amount: Number(t.amount) })) as Transaction[];
+  const inserted = (data ?? []).map((t) => ({ ...t, amount: Number(t.amount) })) as Transaction[];
+  if (inserted.length > 0) {
+    triggerSheetsSync({ action: 'upsert_transaction', transactions: inserted });
+  }
+  return inserted;
 }
 
 export async function updateTransaction(
@@ -470,13 +488,16 @@ export async function updateTransaction(
     .single();
 
   if (error) throw new Error(error.message);
-  return { ...data, amount: Number(data.amount) } as Transaction;
+  const updated = { ...data, amount: Number(data.amount) } as Transaction;
+  triggerSheetsSync({ action: 'upsert_transaction', transaction: updated });
+  return updated;
 }
 
 export async function deleteTransaction(id: string): Promise<void> {
   const supabase = createClient();
   const { error } = await supabase.from('transactions').delete().eq('id', id);
   if (error) throw new Error(error.message);
+  triggerSheetsSync({ action: 'delete_transaction', id });
 }
 
 export async function markTalanginReimbursed(
@@ -575,7 +596,7 @@ export async function saveBudget(params: {
     throw new Error(insErr.message);
   }
 
-  return {
+  const savedBudget: Budget = {
     id: budgetId,
     user_id: String(savedRow.user_id),
     category_id: uniqueCatIds[0],
@@ -586,12 +607,15 @@ export async function saveBudget(params: {
     rollover: Boolean(savedRow.rollover),
     created_at: savedRow.created_at as string | undefined,
   };
+  triggerSheetsSync({ action: 'upsert_budget', budget: savedBudget });
+  return savedBudget;
 }
 
 export async function deleteBudget(id: string): Promise<void> {
   const supabase = createClient();
   const { error } = await supabase.from('budgets').delete().eq('id', id);
   if (error) throw new Error(error.message);
+  triggerSheetsSync({ action: 'delete_budget', budget_id: id });
 }
 
 export async function upsertCategoryKeyword(
