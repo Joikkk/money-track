@@ -128,7 +128,12 @@ export async function ensureDefaultSeedForUser(userId: string): Promise<void> {
     .upsert(catPayloads, { onConflict: 'user_id,name' })
     .select('id, name');
 
-  if (catErr || !upsertedCats) return;
+  if (catErr) {
+    throw new Error(`Gagal membuat kategori default: ${catErr.message}`);
+  }
+  if (!upsertedCats || upsertedCats.length === 0) {
+    throw new Error('Gagal membuat kategori default (tidak ada baris tersimpan).');
+  }
 
   const idByName = new Map(
     upsertedCats.map((c) => [(c.name as string).toLowerCase(), c.id as string])
@@ -155,9 +160,12 @@ export async function ensureDefaultSeedForUser(userId: string): Promise<void> {
   }
 
   if (kwPayloads.length > 0) {
-    await supabase
+    const { error: kwErr } = await supabase
       .from('category_keywords')
       .upsert(kwPayloads, { onConflict: 'user_id,keyword', ignoreDuplicates: true });
+    if (kwErr) {
+      throw new Error(`Gagal membuat kata kunci default: ${kwErr.message}`);
+    }
   }
 }
 

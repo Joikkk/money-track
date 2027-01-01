@@ -32,7 +32,7 @@ const THEME_OPTIONS: Array<{ id: ThemeMode; label: string; icon: typeof Sun }> =
 
 export default function SettingsPage() {
   const router = useRouter();
-  const { data, todayWib, refresh, showToast } = useWorkspace();
+  const { data, loading, error, todayWib, refresh, showToast } = useWorkspace();
   const { mode, setMode } = useTheme();
 
   const [catSheetOpen, setCatSheetOpen] = useState(false);
@@ -131,6 +131,28 @@ export default function SettingsPage() {
             Tampilan, kategori, kata kunci chat, dan ekspor data
           </p>
         </header>
+
+        {error && (
+          <div
+            role="alert"
+            className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[var(--status-danger-border)] bg-[var(--status-danger-bg)] p-4 text-sm text-[var(--status-danger)]"
+          >
+            <span className="min-w-0 flex-1">{error}</span>
+            <button
+              type="button"
+              onClick={() => void refresh()}
+              className="h-10 shrink-0 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3.5 text-xs font-semibold text-[var(--ink-primary)]"
+            >
+              Muat ulang
+            </button>
+          </div>
+        )}
+
+        {loading && !data && (
+          <p className="text-xs text-[var(--ink-muted)]" role="status">
+            Memuat kategori dan kata kunci...
+          </p>
+        )}
 
         {/* Theme Switcher */}
         <section
