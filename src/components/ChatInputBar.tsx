@@ -25,10 +25,10 @@ interface ChatInputBarProps {
 }
 
 const QUICK_CHIPS = [
-  'Makan 50rb qris',
-  'Kopi 25k',
-  'Parkir 5k cash',
-  'Bayar kost 1.5jt',
+  'Bayar kos 1.4jt',
+  'Google Pro 86rb',
+  'Spotify 29,9rb',
+  'Token listrik 100rb',
 ] as const;
 
 function suggestKeyword(description: string): string {
