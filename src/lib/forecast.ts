@@ -5,15 +5,18 @@ export type BudgetStatus = 'safe' | 'warning' | 'overbudget';
 
 export interface CategoryBudgetMetrics {
   budgetId: string;
-  categoryId: string;
-  categoryName: string;
+  name: string;
+  categoryIds: string[];
+  categoryNames: string[];
+  categoryId: string; // primary categoryId for backward compat
+  categoryName: string; // display alias (same as name)
   categoryColor: string;
-  isFixed: boolean;
+  isFixed: boolean; // true only when ALL categories in the budget are fixed
   limit: number;
   actual: number;
   forecastEom: number;
   remaining: number;
-  safeDailySpend: number | null; // null for fixed categories or past months
+  safeDailySpend: number | null; // null for all-fixed budgets or past months
   percentActual: number;
   percentForecast: number;
   status: BudgetStatus;
@@ -44,6 +47,28 @@ export interface ForecastChartPoint {
   forecast: number | null;
 }
 
+export function getBudgetCategoryIds(b: Budget): string[] {
+  if (b.category_ids && b.category_ids.length > 0) {
+    return Array.from(new Set(b.category_ids));
+  }
+  return b.category_id ? [b.category_id] : [];
+}
+
+export function resolveBudgetDisplayName(
+  budget: Budget,
+  catMap: Map<string, Category>
+): string {
+  const custom = budget.name?.trim();
+  if (custom) return custom;
+  const ids = getBudgetCategoryIds(budget);
+  const names = ids
+    .map((id) => catMap.get(id)?.name)
+    .filter((n): n is string => Boolean(n));
+  if (names.length === 0) return 'Budget';
+  if (names.length <= 2) return names.join(' & ');
+  return `${names[0]} & ${names.length - 1} lainnya`;
+}
+
 export function evaluateBudgetStatus(
   actual: number,
   forecastEom: number,
@@ -60,9 +85,10 @@ export function evaluateBudgetStatus(
 }
 
 /**
- * Computes Linear Run-Rate forecast & budget metrics per PRD v3.2 Section 5.
+ * Computes Linear Run-Rate forecast & budget metrics for single or multi-category custom budgets.
  * Only `type === 'expense'` counts toward budget actuals.
  * Fixed categories (`is_fixed = true`) are never multiplied by D/d.
+ * Total budgeted actual & forecast deduplicate by category_id so overlapping budgets never double-count.
  */
 export function computeBudgetSummary(
   transactions: Transaction[],
@@ -104,75 +130,109 @@ export function computeBudgetSummary(
   }
 
   const monthBudgets = budgets.filter((b) => b.period_month === periodMonth);
-  const budgetedCatIds = new Set(monthBudgets.map((b) => b.category_id));
+  const allBudgetedCatIds = new Set<string>();
 
   let totalLimit = 0;
-  let budgetedActual = 0;
   let nonFixedLimit = 0;
-  let nonFixedActual = 0;
-  let fixedActual = 0;
 
   const categoryMetrics: CategoryBudgetMetrics[] = monthBudgets
     .map((b) => {
-      const cat = catMap.get(b.category_id);
-      const isFixed = cat?.is_fixed ?? false;
-      const actual = expenseByCategory.get(b.category_id) ?? 0;
+      const catIds = getBudgetCategoryIds(b);
+      catIds.forEach((cid) => allBudgetedCatIds.add(cid));
+
+      const linkedCats = catIds
+        .map((id) => catMap.get(id))
+        .filter((c): c is Category => Boolean(c));
+      const primaryCat = linkedCats[0];
+      const allCatsFixed =
+        linkedCats.length > 0 && linkedCats.every((c) => c.is_fixed);
+
+      let actual = 0;
+      let fixedPart = 0;
+      let nonFixedPart = 0;
+
+      for (const cid of catIds) {
+        const amt = expenseByCategory.get(cid) ?? 0;
+        actual += amt;
+        if (catMap.get(cid)?.is_fixed) {
+          fixedPart += amt;
+        } else {
+          nonFixedPart += amt;
+        }
+      }
 
       let forecastEom = 0;
       if (actual === 0 || !isCurrentOrPast) {
         forecastEom = 0;
-      } else if (isFixed || isPast) {
+      } else if (allCatsFixed || isPast) {
         forecastEom = actual;
       } else {
-        forecastEom = Math.round((actual / elapsedDays) * totalDays);
+        const projectedNonFixed =
+          nonFixedPart > 0 ? Math.round((nonFixedPart / elapsedDays) * totalDays) : 0;
+        forecastEom = projectedNonFixed + fixedPart;
       }
 
       const remaining = b.amount_limit - actual;
       const daysRemainingInclusive = totalDays - elapsedDays + 1;
       const safeDailySpend =
-        isFixed || !isCurrentOrPast || isPast
+        allCatsFixed || !isCurrentOrPast || isPast
           ? null
           : Math.max(0, Math.floor(remaining / Math.max(1, daysRemainingInclusive)));
 
-      const status = evaluateBudgetStatus(actual, forecastEom, b.amount_limit, isFixed);
+      const status = evaluateBudgetStatus(actual, forecastEom, b.amount_limit, allCatsFixed);
       const overageAmount = Math.max(0, forecastEom - b.amount_limit);
+      const displayName = resolveBudgetDisplayName(b, catMap);
 
       totalLimit += b.amount_limit;
-      budgetedActual += actual;
-      if (isFixed) {
-        fixedActual += actual;
-      } else {
+      if (!allCatsFixed) {
         nonFixedLimit += b.amount_limit;
-        nonFixedActual += actual;
       }
 
       return {
         budgetId: b.id,
-        categoryId: b.category_id,
-        categoryName: cat?.name ?? 'Kategori',
-        categoryColor: cat?.color ?? '#64748B',
-        isFixed,
+        name: displayName,
+        categoryIds: catIds,
+        categoryNames: linkedCats.map((c) => c.name),
+        categoryId: catIds[0] ?? '',
+        categoryName: displayName,
+        categoryColor: primaryCat?.color ?? '#64748B',
+        isFixed: allCatsFixed,
         limit: b.amount_limit,
         actual,
         forecastEom,
         remaining,
         safeDailySpend,
-        percentActual: b.amount_limit > 0 ? Math.min(100, Math.round((actual / b.amount_limit) * 100)) : 0,
-        percentForecast: b.amount_limit > 0 ? Math.round((forecastEom / b.amount_limit) * 100) : 0,
+        percentActual:
+          b.amount_limit > 0
+            ? Math.min(100, Math.round((actual / b.amount_limit) * 100))
+            : 0,
+        percentForecast:
+          b.amount_limit > 0 ? Math.round((forecastEom / b.amount_limit) * 100) : 0,
         status,
         overageAmount,
       };
     })
     .sort((a, b) => b.percentForecast - a.percentForecast || b.actual - a.actual);
 
+  // Deduplicate actuals across categories so overlapping budgets never double-count total
+  let budgetedActual = 0;
+  let nonFixedActualUnique = 0;
+  let fixedActualUnique = 0;
   let unbudgetedActual = 0;
+
   for (const [catId, amount] of expenseByCategory.entries()) {
-    if (!budgetedCatIds.has(catId)) {
+    if (allBudgetedCatIds.has(catId)) {
+      budgetedActual += amount;
+      if (catMap.get(catId)?.is_fixed) {
+        fixedActualUnique += amount;
+      } else {
+        nonFixedActualUnique += amount;
+      }
+    } else {
       unbudgetedActual += amount;
     }
   }
 
-  // Total forecast = round((Actual_non_fixed / d) * D) + Actual_fixed
   let totalForecastEom = 0;
   if (!isCurrentOrPast || budgetedActual === 0) {
     totalForecastEom = 0;
@@ -180,16 +240,20 @@ export function computeBudgetSummary(
     totalForecastEom = budgetedActual;
   } else {
     const projectedNonFixed =
-      nonFixedActual > 0 ? Math.round((nonFixedActual / elapsedDays) * totalDays) : 0;
-    totalForecastEom = projectedNonFixed + fixedActual;
+      nonFixedActualUnique > 0
+        ? Math.round((nonFixedActualUnique / elapsedDays) * totalDays)
+        : 0;
+    totalForecastEom = projectedNonFixed + fixedActualUnique;
   }
 
   const totalRemaining = totalLimit - budgetedActual;
   const daysRemainingInclusive = totalDays - elapsedDays + 1;
-  // Safe Daily Spend total uses non-fixed limit & actual only per PRD 5.2
   const totalSafeDailySpend =
     nonFixedLimit > 0 && isCurrentOrPast && !isPast
-      ? Math.max(0, Math.floor((nonFixedLimit - nonFixedActual) / Math.max(1, daysRemainingInclusive)))
+      ? Math.max(
+          0,
+          Math.floor((nonFixedLimit - nonFixedActualUnique) / Math.max(1, daysRemainingInclusive))
+        )
       : null;
 
   const allFixed = categoryMetrics.length > 0 && categoryMetrics.every((c) => c.isFixed);
@@ -224,14 +288,14 @@ export function computeBudgetSummary(
 
 /**
  * Builds daily cumulative actual (days 1..d) + dashed linear forecast (days d..D) series
- * for either Total (all budgeted categories) or a single categoryId.
+ * for either Total (all budgeted categories) or a specific budgetId (or legacy categoryId).
  */
 export function buildForecastChartSeries(
   transactions: Transaction[],
   budgets: Budget[],
   categories: Category[],
   periodMonth: string,
-  selectedCategoryId: string | 'total',
+  selectedScope: string | 'total',
   todayWib: string = getTodayWib()
 ): { points: ForecastChartPoint[]; limit: number; forecastEom: number } {
   const totalDays = getDaysInMonth(periodMonth);
@@ -241,27 +305,32 @@ export function buildForecastChartSeries(
   const summary = computeBudgetSummary(transactions, budgets, categories, periodMonth, todayWib);
 
   const monthBudgets = budgets.filter((b) => b.period_month === periodMonth);
-  const budgetedCatIds = new Set(monthBudgets.map((b) => b.category_id));
+  const allBudgetedCatIds = new Set<string>();
+  for (const b of monthBudgets) {
+    getBudgetCategoryIds(b).forEach((cid) => allBudgetedCatIds.add(cid));
+  }
 
   let limit = 0;
   let forecastEom = 0;
-  if (selectedCategoryId === 'total') {
+  let targetCatIds = allBudgetedCatIds;
+
+  if (selectedScope === 'total') {
     limit = summary.total.totalLimit;
     forecastEom = summary.total.forecastEom;
   } else {
-    const found = summary.categories.find((c) => c.categoryId === selectedCategoryId);
+    // Match by budgetId first, then fallback to categoryId for legacy callers
+    const found =
+      summary.categories.find((c) => c.budgetId === selectedScope) ??
+      summary.categories.find((c) => c.categoryId === selectedScope);
     limit = found?.limit ?? 0;
     forecastEom = found?.forecastEom ?? 0;
+    targetCatIds = new Set(found?.categoryIds ?? [selectedScope]);
   }
 
   const dailySpend = new Array<number>(totalDays + 1).fill(0);
   for (const tx of transactions) {
     if (tx.type !== 'expense' || !tx.tx_date.startsWith(monthPrefix)) continue;
-    if (selectedCategoryId === 'total') {
-      if (!tx.category_id || !budgetedCatIds.has(tx.category_id)) continue;
-    } else if (tx.category_id !== selectedCategoryId) {
-      continue;
-    }
+    if (!tx.category_id || !targetCatIds.has(tx.category_id)) continue;
     const day = Number(tx.tx_date.slice(8, 10));
     if (day >= 1 && day <= totalDays) {
       dailySpend[day] += tx.amount;
@@ -279,7 +348,6 @@ export function buildForecastChartSeries(
       points.push({
         day,
         actual: cumulative,
-        // Connect dashed line starting right at day = elapsedDays
         forecast: day === elapsedDays && elapsedDays < totalDays ? cumulative : null,
       });
     } else {

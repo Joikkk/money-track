@@ -215,17 +215,17 @@ export default function HomePage() {
                 </div>
 
                 <div className="space-y-3.5">
-                  {summary.categories.map((cat) => (
-                    <div key={cat.budgetId} className="space-y-1.5">
+                  {summary.categories.map((item) => (
+                    <div key={item.budgetId} className="space-y-1.5">
                       <div className="flex items-center justify-between gap-2 text-xs">
                         <span className="flex min-w-0 items-center gap-2 font-medium text-[var(--ink-primary)]">
                           <span
                             className="h-2.5 w-2.5 shrink-0 rounded-full"
-                            style={{ backgroundColor: cat.categoryColor }}
+                            style={{ backgroundColor: item.categoryColor }}
                             aria-hidden="true"
                           />
-                          <span className="truncate">{cat.categoryName}</span>
-                          {cat.isFixed && (
+                          <span className="truncate">{item.name}</span>
+                          {item.isFixed && (
                             <span className="rounded bg-[var(--bg-subtle)] px-1.5 py-0.5 text-[10px] font-medium text-[var(--ink-muted)]">
                               Rutin
                             </span>
@@ -233,15 +233,24 @@ export default function HomePage() {
                         </span>
                         <span className="shrink-0 tabular-nums text-[var(--ink-secondary)]">
                           <strong className="font-semibold text-[var(--ink-primary)]">
-                            {formatRupiah(cat.actual)}
+                            {formatRupiah(item.actual)}
                           </strong>{' '}
-                          / {formatRupiah(cat.limit)}
+                          / {formatRupiah(item.limit)}
                         </span>
                       </div>
+                      {item.categoryNames.length > 0 &&
+                        !(
+                          item.categoryNames.length === 1 &&
+                          item.categoryNames[0] === item.name
+                        ) && (
+                          <p className="truncate pl-[18px] text-[11px] text-[var(--ink-muted)]">
+                            {item.categoryNames.join(', ')}
+                          </p>
+                        )}
                       <div className="h-1.5 w-full overflow-hidden rounded-full bg-[var(--bg-subtle)]">
                         <div
-                          className={`h-full rounded-full ${getStatusBarColor(cat.status)}`}
-                          style={{ width: `${cat.percentActual}%` }}
+                          className={`h-full rounded-full ${getStatusBarColor(item.status)}`}
+                          style={{ width: `${item.percentActual}%` }}
                         />
                       </div>
                     </div>

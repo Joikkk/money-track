@@ -243,15 +243,46 @@ export async function fetchWorkspaceData(periodMonth: string): Promise<Workspace
     return a.name.localeCompare(b.name);
   });
 
+  const rawBudgets = (budgetRes.data ?? []) as Array<Record<string, unknown>>;
+  const budgetIds = rawBudgets.map((b) => String(b.id));
+  const linksByBudget = new Map<string, string[]>();
+
+  if (budgetIds.length > 0) {
+    const { data: bcRows, error: bcErr } = await supabase
+      .from('budget_categories')
+      .select('budget_id, category_id')
+      .in('budget_id', budgetIds);
+
+    if (!bcErr && bcRows) {
+      for (const row of bcRows as Array<{ budget_id: string; category_id: string }>) {
+        const list = linksByBudget.get(row.budget_id) ?? [];
+        list.push(row.category_id);
+        linksByBudget.set(row.budget_id, list);
+      }
+    }
+  }
+
   return {
     userId: user.id,
     email: user.email ?? '',
     categories,
     keywords: (kwRes.data ?? []) as CategoryKeyword[],
-    budgets: (budgetRes.data ?? []).map((b) => ({
-      ...b,
-      amount_limit: Number(b.amount_limit),
-    })) as Budget[],
+    budgets: rawBudgets.map((b) => {
+      const id = String(b.id);
+      const legacyCatId = (b.category_id as string | null) ?? null;
+      const linked = linksByBudget.get(id);
+      return {
+        id,
+        user_id: String(b.user_id),
+        category_id: legacyCatId,
+        category_ids: linked && linked.length > 0 ? linked : legacyCatId ? [legacyCatId] : [],
+        name: (b.name as string | null) ?? null,
+        period_month: String(b.period_month),
+        amount_limit: Number(b.amount_limit),
+        rollover: Boolean(b.rollover),
+        created_at: b.created_at as string | undefined,
+      };
+    }) as Budget[],
     transactions: (txRes.data ?? []).map((t) => ({
       ...t,
       amount: Number(t.amount),
@@ -385,31 +416,106 @@ export async function markTalanginReimbursed(
   return updateTransaction(id, { is_reimbursed: reimbursed });
 }
 
-export async function upsertBudget(
-  userId: string,
-  categoryId: string,
-  periodMonth: string,
-  amountLimit: number
-): Promise<Budget> {
-  const resolvedUid = await resolveAuthenticatedUserId(userId);
-  const supabase = createClient();
-  const { data, error } = await supabase
-    .from('budgets')
-    .upsert(
-      {
-        user_id: resolvedUid,
-        category_id: categoryId,
-        period_month: periodMonth,
-        amount_limit: Math.round(amountLimit),
-        rollover: false,
-      },
-      { onConflict: 'user_id,period_month,category_id' }
-    )
-    .select('*')
-    .single();
+export async function saveBudget(params: {
+  userId?: string;
+  existingId?: string;
+  name: string;
+  categoryIds: string[];
+  periodMonth: string;
+  amountLimit: number;
+}): Promise<Budget> {
+  const resolvedUid = await resolveAuthenticatedUserId(params.userId);
+  const uniqueCatIds = Array.from(new Set(params.categoryIds.filter(Boolean)));
+  if (uniqueCatIds.length === 0) {
+    throw new Error('Pilih minimal satu kategori.');
+  }
+  const cleanName = params.name.trim();
+  const limit = Math.round(params.amountLimit);
+  if (!limit || limit <= 0) {
+    throw new Error('Nominal batas harus lebih dari Rp0.');
+  }
 
-  if (error) throw new Error(error.message);
-  return { ...data, amount_limit: Number(data.amount_limit) } as Budget;
+  const supabase = createClient();
+  let savedRow: Record<string, unknown>;
+
+  if (params.existingId) {
+    const { data, error } = await supabase
+      .from('budgets')
+      .update({
+        name: cleanName || null,
+        category_id: uniqueCatIds[0],
+        amount_limit: limit,
+      })
+      .eq('id', params.existingId)
+      .select('*')
+      .single();
+    if (error) {
+      throw new Error(
+        error.message.includes('name')
+          ? 'Kolom nama budget belum ada. Jalankan migrasi 0004_custom_multi_category_budgets.sql di Supabase.'
+          : error.message
+      );
+    }
+    savedRow = data as Record<string, unknown>;
+  } else {
+    const { data, error } = await supabase
+      .from('budgets')
+      .insert({
+        user_id: resolvedUid,
+        name: cleanName || null,
+        category_id: uniqueCatIds[0],
+        period_month: params.periodMonth,
+        amount_limit: limit,
+        rollover: false,
+      })
+      .select('*')
+      .single();
+    if (error) {
+      throw new Error(
+        error.message.includes('name')
+          ? 'Kolom nama budget belum ada. Jalankan migrasi 0004_custom_multi_category_budgets.sql di Supabase.'
+          : error.message
+      );
+    }
+    savedRow = data as Record<string, unknown>;
+  }
+
+  const budgetId = String(savedRow.id);
+
+  // Sync budget_categories join table (delete removed, insert current)
+  const { error: delErr } = await supabase
+    .from('budget_categories')
+    .delete()
+    .eq('budget_id', budgetId);
+  if (delErr) {
+    throw new Error(
+      delErr.message.includes('budget_categories')
+        ? 'Tabel budget_categories belum ada. Jalankan migrasi 0004_custom_multi_category_budgets.sql di Supabase.'
+        : delErr.message
+    );
+  }
+
+  const { error: insErr } = await supabase.from('budget_categories').insert(
+    uniqueCatIds.map((category_id) => ({
+      budget_id: budgetId,
+      category_id,
+    }))
+  );
+  if (insErr) {
+    throw new Error(insErr.message);
+  }
+
+  return {
+    id: budgetId,
+    user_id: String(savedRow.user_id),
+    category_id: uniqueCatIds[0],
+    category_ids: uniqueCatIds,
+    name: (savedRow.name as string | null) ?? null,
+    period_month: String(savedRow.period_month),
+    amount_limit: Number(savedRow.amount_limit),
+    rollover: Boolean(savedRow.rollover),
+    created_at: savedRow.created_at as string | undefined,
+  };
 }
 
 export async function deleteBudget(id: string): Promise<void> {

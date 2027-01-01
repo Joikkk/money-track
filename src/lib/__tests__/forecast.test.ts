@@ -101,4 +101,80 @@ describe('computeBudgetSummary', () => {
     expect(series.points[29].actual).toBeNull();
     expect(series.points[29].forecast).toBe(1800000);
   });
+
+  it('aggregates multiple categories under a custom budget name and prevents double-counting overlaps in total', () => {
+    const customBudgets: Budget[] = [
+      {
+        id: 'b-life',
+        user_id: 'u1',
+        name: 'Lifestyle & Belanja',
+        category_id: 'c-food',
+        category_ids: ['c-food', 'c-shop'],
+        period_month: '2027-04-01',
+        amount_limit: 1500000,
+        rollover: false,
+      },
+      {
+        id: 'b-dup',
+        user_id: 'u1',
+        name: 'Belanja Khusus',
+        category_id: 'c-shop',
+        category_ids: ['c-shop'],
+        period_month: '2027-04-01',
+        amount_limit: 500000,
+        rollover: false,
+      },
+    ];
+    const txs: Transaction[] = [
+      makeTx({ id: 't1', category_id: 'c-food', amount: 100000, tx_date: '2027-04-05' }),
+      makeTx({ id: 't2', category_id: 'c-shop', amount: 200000, tx_date: '2027-04-05' }),
+    ];
+
+    const summary = computeBudgetSummary(txs, customBudgets, CATEGORIES, '2027-04-01', '2027-04-05');
+    const life = summary.categories.find((c) => c.budgetId === 'b-life')!;
+    expect(life.name).toBe('Lifestyle & Belanja');
+    expect(life.actual).toBe(300000);
+    expect(life.forecastEom).toBe(1800000);
+    expect(life.status).toBe('overbudget');
+
+    // Total limit = sum of budgets (2.000.000); budgetedActual deduplicates c-shop (300.000, NOT 500.000)
+    expect(summary.total.totalLimit).toBe(2000000);
+    expect(summary.total.budgetedActual).toBe(300000);
+
+    const chart = buildForecastChartSeries(txs, customBudgets, CATEGORIES, '2027-04-01', 'b-life', '2027-04-05');
+    expect(chart.limit).toBe(1500000);
+    expect(chart.points[4].actual).toBe(300000);
+    expect(chart.points[29].forecast).toBe(1800000);
+  });
+
+  it('does not multiply forecast when all categories in a multi-category budget are fixed', () => {
+    const cats: Category[] = [
+      ...CATEGORIES,
+      { id: 'c-util', user_id: 'u1', name: 'Utilitas', color: '#6366F1', is_default: false, is_fixed: true, archived_at: null },
+    ];
+    const fixedBudgets: Budget[] = [
+      {
+        id: 'b-fixed',
+        user_id: 'u1',
+        name: 'Kos & Utilitas',
+        category_id: 'c-bill',
+        category_ids: ['c-bill', 'c-util'],
+        period_month: '2027-04-01',
+        amount_limit: 2000000,
+        rollover: false,
+      },
+    ];
+    const txs: Transaction[] = [
+      makeTx({ id: 'f1', category_id: 'c-bill', amount: 1400000, tx_date: '2027-04-01' }),
+      makeTx({ id: 'f2', category_id: 'c-util', amount: 100000, tx_date: '2027-04-02' }),
+    ];
+
+    const summary = computeBudgetSummary(txs, fixedBudgets, cats, '2027-04-01', '2027-04-05');
+    const b = summary.categories[0];
+    expect(b.isFixed).toBe(true);
+    expect(b.actual).toBe(1500000);
+    expect(b.forecastEom).toBe(1500000);
+    expect(b.safeDailySpend).toBeNull();
+    expect(b.status).toBe('safe');
+  });
 });

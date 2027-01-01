@@ -47,7 +47,9 @@ export interface CategoryKeyword {
 export interface Budget {
   id: string;
   user_id: string;
-  category_id: string;
+  category_id: string | null;
+  category_ids?: string[];
+  name?: string | null;
   period_month: string; // YYYY-MM-01
   amount_limit: number;
   rollover: boolean;
