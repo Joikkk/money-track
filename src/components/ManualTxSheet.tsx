@@ -1,0 +1,234 @@
+'use client';
+
+import { useEffect, useState, type FormEvent } from 'react';
+import { insertTransactions } from '@/lib/db';
+import {
+  PAYMENT_METHODS,
+  TRANSACTION_TYPES,
+  TRANSACTION_TYPE_LABELS,
+  type PaymentMethod,
+  type TransactionType,
+} from '@/lib/types';
+import { SheetDialog } from './SheetDialog';
+import { useWorkspace } from './WorkspaceProvider';
+
+interface ManualTxSheetProps {
+  open: boolean;
+  onClose: () => void;
+}
+
+export function ManualTxSheet({ open, onClose }: ManualTxSheetProps) {
+  const { data, todayWib, refresh, showToast } = useWorkspace();
+  const activeCategories = (data?.categories ?? []).filter((c) => !c.archived_at);
+
+  const [type, setType] = useState<TransactionType>('expense');
+  const [amountStr, setAmountStr] = useState('');
+  const [description, setDescription] = useState('');
+  const [categoryId, setCategoryId] = useState('');
+  const [txDate, setTxDate] = useState(todayWib);
+  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod | ''>('');
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    setType('expense');
+    setAmountStr('');
+    setDescription('');
+    setTxDate(todayWib);
+    setPaymentMethod('');
+    setError(null);
+    const defaultCat =
+      activeCategories.find((c) => !c.is_default && c.name !== 'Pemasukan') ??
+      activeCategories[0];
+    setCategoryId(defaultCat?.id ?? '');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, todayWib]);
+
+  async function handleSubmit(e: FormEvent) {
+    e.preventDefault();
+    if (!data) return;
+
+    const amount = Number(amountStr.replace(/[^\d]/g, ''));
+    if (!amount || amount <= 0) {
+      setError('Nominal wajib lebih dari Rp0.');
+      return;
+    }
+    if (!description.trim()) {
+      setError('Deskripsi wajib diisi.');
+      return;
+    }
+    if (type !== 'pindah_dana' && !categoryId) {
+      setError('Pilih kategori terlebih dahulu.');
+      return;
+    }
+
+    setSaving(true);
+    setError(null);
+    try {
+      await insertTransactions(data.userId, [
+        {
+          type,
+          amount,
+          description: description.trim(),
+          raw_input: `[manual] ${description.trim()} ${amount}`,
+          category_id: type === 'pindah_dana' ? null : categoryId,
+          payment_method: type === 'pindah_dana' ? null : paymentMethod || null,
+          tx_date: txDate,
+        },
+      ]);
+      onClose();
+      await refresh();
+      showToast({ text: 'Transaksi manual tersimpan.' });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Gagal menyimpan transaksi.');
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <SheetDialog
+      open={open}
+      onClose={onClose}
+      title="Input Transaksi Manual"
+      subtitle="Isi detail terstruktur jika tidak menggunakan chat cepat."
+    >
+      <form onSubmit={handleSubmit} className="space-y-4">
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+          {TRANSACTION_TYPES.map((t) => (
+            <button
+              key={t}
+              type="button"
+              onClick={() => {
+                setType(t);
+                if (t === 'income') {
+                  const inc = activeCategories.find((c) => c.name.toLowerCase() === 'pemasukan');
+                  if (inc) setCategoryId(inc.id);
+                }
+              }}
+              className={
+                type === t
+                  ? 'h-9 rounded-xl bg-[var(--accent-primary)] px-2.5 text-xs font-semibold text-white'
+                  : 'h-9 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 text-xs font-medium text-[var(--ink-secondary)] hover:bg-[var(--bg-subtle)]'
+              }
+            >
+              {TRANSACTION_TYPE_LABELS[t]}
+            </button>
+          ))}
+        </div>
+
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <div>
+            <label htmlFor="manual-amount" className="mb-1.5 block text-xs font-medium text-[var(--ink-secondary)]">
+              Nominal (Rp)
+            </label>
+            <input
+              id="manual-amount"
+              type="text"
+              inputMode="numeric"
+              placeholder="50000"
+              value={amountStr}
+              onChange={(e) => setAmountStr(e.target.value.replace(/[^\d]/g, ''))}
+              className="h-11 w-full rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3 text-sm font-semibold tabular-nums text-[var(--ink-primary)]"
+              required
+            />
+          </div>
+
+          <div>
+            <label htmlFor="manual-date" className="mb-1.5 block text-xs font-medium text-[var(--ink-secondary)]">
+              Tanggal
+            </label>
+            <input
+              id="manual-date"
+              type="date"
+              value={txDate}
+              onChange={(e) => setTxDate(e.target.value)}
+              className="h-11 w-full rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3 text-sm tabular-nums text-[var(--ink-primary)]"
+              required
+            />
+          </div>
+        </div>
+
+        <div>
+          <label htmlFor="manual-desc" className="mb-1.5 block text-xs font-medium text-[var(--ink-secondary)]">
+            Deskripsi
+          </label>
+          <input
+            id="manual-desc"
+            type="text"
+            placeholder="Makan siang warteg"
+            value={description}
+            onChange={(e) => setDescription(e.target.value)}
+            className="h-11 w-full rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3 text-sm text-[var(--ink-primary)]"
+            required
+          />
+        </div>
+
+        {type !== 'pindah_dana' && (
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div>
+              <label htmlFor="manual-cat" className="mb-1.5 block text-xs font-medium text-[var(--ink-secondary)]">
+                Kategori
+              </label>
+              <select
+                id="manual-cat"
+                value={categoryId}
+                onChange={(e) => setCategoryId(e.target.value)}
+                className="h-11 w-full rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3 text-sm text-[var(--ink-primary)]"
+              >
+                {activeCategories.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label htmlFor="manual-pm" className="mb-1.5 block text-xs font-medium text-[var(--ink-secondary)]">
+                Metode bayar (opsional)
+              </label>
+              <select
+                id="manual-pm"
+                value={paymentMethod}
+                onChange={(e) => setPaymentMethod(e.target.value as PaymentMethod | '')}
+                className="h-11 w-full rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3 text-sm text-[var(--ink-primary)]"
+              >
+                <option value="">Tidak dicatat</option>
+                {PAYMENT_METHODS.map((pm) => (
+                  <option key={pm} value={pm}>
+                    {pm}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+        )}
+
+        {error && (
+          <p className="text-xs font-medium text-[var(--status-danger)]" role="alert">
+            {error}
+          </p>
+        )}
+
+        <div className="flex items-center justify-end gap-2 pt-2">
+          <button
+            type="button"
+            onClick={onClose}
+            className="h-11 rounded-xl border border-[var(--border-strong)] px-4 text-sm font-medium text-[var(--ink-primary)] hover:bg-[var(--bg-subtle)]"
+          >
+            Batal
+          </button>
+          <button
+            type="submit"
+            disabled={saving}
+            className="h-11 rounded-xl bg-[var(--accent-primary)] px-5 text-sm font-semibold text-white hover:bg-[var(--accent-primary-hover)] disabled:opacity-55"
+          >
+            {saving ? 'Menyimpan...' : 'Simpan'}
+          </button>
+        </div>
+      </form>
+    </SheetDialog>
+  );
+}
