@@ -156,7 +156,8 @@ button:active:not(:disabled) {
 input:focus-visible,
 select:focus-visible,
 textarea:focus-visible {
-  outline-offset: -2px;
+  outline: none;
+  border-color: var(--ink-muted);
 }
 
 .tabular-nums {

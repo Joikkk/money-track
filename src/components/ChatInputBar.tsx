@@ -400,7 +400,7 @@ export function ChatInputBar({ onOpenManual }: ChatInputBarProps) {
 
       <form
         onSubmit={handleFormSubmit}
-        className="flex items-end gap-2 rounded-2xl border border-[var(--border-strong)] bg-[var(--bg-surface)] p-2 shadow-sm"
+        className="flex items-end gap-2 rounded-2xl border border-[var(--border-strong)] bg-[var(--bg-surface)] p-2 shadow-sm transition-colors focus-within:border-[var(--ink-muted)]"
       >
         <button
           type="button"
@@ -420,7 +420,7 @@ export function ChatInputBar({ onOpenManual }: ChatInputBarProps) {
           enterKeyHint="send"
           aria-label="Catat transaksi cepat"
           placeholder='Tulis cepat: "Makan 50rb qris"'
-          className="max-h-28 min-h-12 flex-1 resize-none bg-transparent py-3 text-sm text-[var(--ink-primary)] placeholder:text-[var(--ink-muted)] focus:outline-none"
+          className="max-h-28 min-h-12 flex-1 resize-none bg-transparent py-3 text-sm text-[var(--ink-primary)] placeholder:text-[var(--ink-muted)] focus:outline-none focus:ring-0 focus-visible:outline-none"
         />
 
         <button
