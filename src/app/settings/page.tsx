@@ -1,17 +1,8 @@
 'use client';
 
-import { useMemo, useState, type FormEvent } from 'react';
+import { useState, type FormEvent } from 'react';
 import { useRouter } from 'next/navigation';
-import {
-  Download,
-  LogOut,
-  Monitor,
-  Moon,
-  Pencil,
-  Plus,
-  Sun,
-  Trash2,
-} from 'lucide-react';
+import { Download, LogOut, Monitor, Moon, Sun } from 'lucide-react';
 import { AppShell } from '@/components/AppShell';
 import { CategoryFormSheet } from '@/components/CategoryFormSheet';
 import { KeywordEditorSection } from '@/components/KeywordEditorSection';
@@ -44,19 +35,6 @@ export default function SettingsPage() {
   const [endDate, setEndDate] = useState(() => todayWib);
   const [exporting, setExporting] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
-
-  const activeCategories = useMemo(
-    () => (data?.categories ?? []).filter((c) => !c.archived_at),
-    [data?.categories]
-  );
-
-  const keywordCountByCat = useMemo(() => {
-    const map = new Map<string, number>();
-    for (const kw of data?.keywords ?? []) {
-      map.set(kw.category_id, (map.get(kw.category_id) ?? 0) + 1);
-    }
-    return map;
-  }, [data?.keywords]);
 
   async function handleDeleteCategory() {
     if (!deletingCat) return;
@@ -192,103 +170,18 @@ export default function SettingsPage() {
           </div>
         </section>
 
-        {/* Keyword Editor & Live Simulator */}
-        <KeywordEditorSection />
-
-        {/* Manage Categories */}
-        <section
-          aria-label="Kelola kategori"
-          className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5"
-        >
-          <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <h2 className="text-sm font-bold text-[var(--ink-primary)]">
-                Kategori
-              </h2>
-              <p className="text-xs text-[var(--ink-muted)]">
-                Kategori yang pernah dipakai akan diarsipkan agar riwayat aman.
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={() => {
-                setEditingCat(null);
-                setCatSheetOpen(true);
-              }}
-              className="inline-flex h-12 items-center gap-1.5 rounded-xl bg-[var(--accent-primary)] px-4 text-xs font-semibold text-[var(--accent-on-primary)] hover:bg-[var(--accent-primary-hover)]"
-            >
-              <Plus className="h-4 w-4" aria-hidden="true" />
-              <span>Kategori baru</span>
-            </button>
-          </div>
-
-          <div className="divide-y divide-[var(--border-subtle)]">
-            {activeCategories.map((cat) => {
-              const isSystem = ['tanpa kategori', 'lainnya', 'pemasukan'].includes(
-                cat.name.trim().toLowerCase()
-              );
-              const kwCount = keywordCountByCat.get(cat.id) ?? 0;
-              return (
-                <div
-                  key={cat.id}
-                  className="flex items-center justify-between gap-3 py-3 first:pt-1 last:pb-1"
-                >
-                  <div className="flex min-w-0 items-center gap-3">
-                    <span
-                      className="h-3 w-3 shrink-0 rounded-full"
-                      style={{ backgroundColor: cat.color }}
-                      aria-hidden="true"
-                    />
-                    <div className="min-w-0">
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        <span className="truncate text-sm font-semibold text-[var(--ink-primary)]">
-                          {cat.name}
-                        </span>
-                        {cat.is_fixed && (
-                          <span className="rounded bg-[var(--bg-subtle)] px-1.5 py-0.5 text-[11px] font-medium text-[var(--ink-muted)]">
-                            Rutin
-                          </span>
-                        )}
-                        {isSystem && (
-                          <span className="rounded bg-[var(--bg-subtle)] px-1.5 py-0.5 text-[11px] font-medium text-[var(--ink-muted)]">
-                            Sistem
-                          </span>
-                        )}
-                      </div>
-                      <p className="text-xs text-[var(--ink-muted)] tabular-nums">
-                        {kwCount} kata kunci
-                      </p>
-                    </div>
-                  </div>
-
-                  <div className="flex shrink-0 items-center gap-1.5">
-                    <button
-                      type="button"
-                      aria-label={`Ubah kategori ${cat.name}`}
-                      onClick={() => {
-                        setEditingCat(cat);
-                        setCatSheetOpen(true);
-                      }}
-                      className="flex h-12 w-12 items-center justify-center rounded-xl border border-[var(--border-subtle)] text-[var(--ink-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--ink-primary)]"
-                    >
-                      <Pencil className="h-4 w-4" aria-hidden="true" />
-                    </button>
-                    {!isSystem && (
-                      <button
-                        type="button"
-                        aria-label={`Hapus kategori ${cat.name}`}
-                        onClick={() => setDeletingCat(cat)}
-                        className="flex h-12 w-12 items-center justify-center rounded-xl border border-[var(--border-subtle)] text-[var(--status-danger)] hover:bg-[var(--status-danger-bg)]"
-                      >
-                        <Trash2 className="h-4 w-4" aria-hidden="true" />
-                      </button>
-                    )}
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        </section>
+        {/* Unified Categories & Chat Keywords Accordion */}
+        <KeywordEditorSection
+          onCreateCategory={() => {
+            setEditingCat(null);
+            setCatSheetOpen(true);
+          }}
+          onEditCategory={(cat) => {
+            setEditingCat(cat);
+            setCatSheetOpen(true);
+          }}
+          onDeleteCategory={(cat) => setDeletingCat(cat)}
+        />
 
         {/* Export CSV */}
         <section
@@ -311,7 +204,7 @@ export default function SettingsPage() {
                   type="date"
                   value={startDate}
                   onChange={(e) => setStartDate(e.target.value)}
-                  className="h-12 w-full rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3.5 text-sm tabular-nums text-[var(--ink-primary)]"
+                  className="h-12 w-full rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3.5 text-sm tabular-nums text-[var(--ink-primary)] focus:outline-none focus:ring-0 focus-visible:outline-none"
                   required
                 />
               </div>
@@ -324,7 +217,7 @@ export default function SettingsPage() {
                   type="date"
                   value={endDate}
                   onChange={(e) => setEndDate(e.target.value)}
-                  className="h-12 w-full rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3.5 text-sm tabular-nums text-[var(--ink-primary)]"
+                  className="h-12 w-full rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3.5 text-sm tabular-nums text-[var(--ink-primary)] focus:outline-none focus:ring-0 focus-visible:outline-none"
                   required
                 />
               </div>
