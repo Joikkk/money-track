@@ -1,21 +1,18 @@
 /**
- * Money Track — Supabase -> Google Sheets Auto-Sync Webhook (Google Apps Script)
+ * Money Track — Supabase -> Google Sheets Auto-Sync Webhook v2 (Google Apps Script)
  *
- * Setup:
+ * Setup / Update:
  * 1. Buka Google Sheets target -> Extensions -> Apps Script.
- * 2. Tempel seluruh kode ini ke Code.gs, lalu Save.
- * 3. Buka Project Settings (ikon gerigi) -> Script Properties -> Add script property:
- *      Property: WEBHOOK_SECRET
- *      Value   : <string acak panjang, samakan dengan GOOGLE_SHEETS_WEBHOOK_SECRET di Vercel>
- * 4. Klik Deploy -> New deployment -> Type: Web app
- *      Execute as      : Me
- *      Who has access  : Anyone
- * 5. Salin Web app URL dan simpan sebagai GOOGLE_SHEETS_WEBHOOK_URL di Vercel.
+ * 2. Ganti seluruh isi Code.gs dengan kode ini, lalu Save.
+ * 3. Pastikan Script Property `WEBHOOK_SECRET` sudah disetel di Project Settings.
+ * 4. Klik Deploy -> Manage deployments -> Edit (ikon pensil) -> Version: New version -> Deploy
+ *    (URL Web App tetap sama jika pakai Manage deployments -> New version).
  */
 
 const SPREADSHEET_ID = '1KIHp966nJiJRlaGeiCGK8Qy9wP3QSMsEwFWhicbs7mM';
 const SHEET_TRANSAKSI = 'Transaksi';
 const SHEET_BUDGET = 'Budget';
+const SHEET_DOMPET = 'Dompet';
 
 function doPost(e) {
   const lock = LockService.getScriptLock();
@@ -45,11 +42,17 @@ function doPost(e) {
             ? [payload.transaction]
             : [];
         const count = upsertTransactions(ss, list);
+        if (Array.isArray(payload.wallets) && payload.wallets.length > 0) {
+          upsertWallets(ss, payload.wallets);
+        }
         return jsonResponse({ ok: true, action: action, count: count });
       }
 
       case 'delete_transaction': {
         const deleted = deleteTransactionById(ss, payload.id);
+        if (Array.isArray(payload.wallets) && payload.wallets.length > 0) {
+          upsertWallets(ss, payload.wallets);
+        }
         return jsonResponse({ ok: true, action: action, deleted: deleted });
       }
 
@@ -68,14 +71,31 @@ function doPost(e) {
         return jsonResponse({ ok: true, action: action, deleted: deleted });
       }
 
+      case 'upsert_wallet': {
+        const list = Array.isArray(payload.wallets)
+          ? payload.wallets
+          : payload.wallet
+            ? [payload.wallet]
+            : [];
+        const count = upsertWallets(ss, list);
+        return jsonResponse({ ok: true, action: action, count: count });
+      }
+
+      case 'delete_wallet': {
+        const deleted = deleteWalletById(ss, payload.wallet_id || payload.id);
+        return jsonResponse({ ok: true, action: action, deleted: deleted });
+      }
+
       case 'full_sync': {
         const txCount = replaceAllTransactions(ss, payload.transactions || []);
         const budgetCount = replaceAllBudgets(ss, payload.budgets || []);
+        const walletCount = replaceAllWallets(ss, payload.wallets || []);
         return jsonResponse({
           ok: true,
           action: action,
           transactions: txCount,
           budgets: budgetCount,
+          wallets: walletCount,
         });
       }
 
@@ -90,7 +110,7 @@ function doPost(e) {
 }
 
 function doGet() {
-  return jsonResponse({ ok: true, service: 'money-track-sheets-sync' });
+  return jsonResponse({ ok: true, service: 'money-track-sheets-sync', version: 2 });
 }
 
 function jsonResponse(obj) {
@@ -100,8 +120,9 @@ function jsonResponse(obj) {
 }
 
 // =========================================================
-// Helpers: Transaksi (A1:J1)
-// id, tx_date, type, category, description, amount, payment_method, is_reimbursed, raw_input, created_at
+// Helpers: Transaksi (A1:L1)
+// id, tx_date, type, category, description, amount, payment_method,
+// is_reimbursed, raw_input, created_at, source_wallet, destination_wallet
 // =========================================================
 
 function formatTxRow(tx) {
@@ -116,6 +137,8 @@ function formatTxRow(tx) {
     Boolean(tx.is_reimbursed),
     String(tx.raw_input || ''),
     String(tx.created_at || ''),
+    String(tx.source_wallet || ''),
+    String(tx.destination_wallet || ''),
   ];
 }
 
@@ -136,13 +159,12 @@ function upsertTransactions(ss, items) {
     const existingRow = idMap[id];
 
     if (existingRow) {
-      const range = sheet.getRange(existingRow, 1, 1, 10);
-      range.setValues([rowValues]);
+      sheet.getRange(existingRow, 1, 1, 12).setValues([rowValues]);
       sheet.getRange(existingRow, 2).setNumberFormat('@');
       sheet.getRange(existingRow, 6).setNumberFormat('#,##0');
     } else {
       const nextRow = findFirstEmptyRowInColA(sheet);
-      sheet.getRange(nextRow, 1, 1, 10).setValues([rowValues]);
+      sheet.getRange(nextRow, 1, 1, 12).setValues([rowValues]);
       sheet.getRange(nextRow, 2).setNumberFormat('@');
       sheet.getRange(nextRow, 6).setNumberFormat('#,##0');
       idMap[id] = nextRow;
@@ -172,14 +194,14 @@ function replaceAllTransactions(ss, items) {
 
   const lastRow = sheet.getLastRow();
   if (lastRow > 1) {
-    sheet.getRange(2, 1, lastRow - 1, 10).clearContent();
+    sheet.getRange(2, 1, lastRow - 1, 12).clearContent();
   }
 
   if (!items || items.length === 0) return 0;
   const rows = items.filter((tx) => tx && tx.id).map(formatTxRow);
   if (rows.length === 0) return 0;
 
-  sheet.getRange(2, 1, rows.length, 10).setValues(rows);
+  sheet.getRange(2, 1, rows.length, 12).setValues(rows);
   sheet.getRange(2, 2, rows.length, 1).setNumberFormat('@');
   sheet.getRange(2, 6, rows.length, 1).setNumberFormat('#,##0');
   return rows.length;
@@ -264,6 +286,87 @@ function replaceAllBudgets(ss, items) {
   sheet.getRange(2, 1, rows.length, 5).setValues(rows);
   sheet.getRange(2, 3, rows.length, 1).setNumberFormat('@');
   sheet.getRange(2, 5, rows.length, 1).setNumberFormat('#,##0');
+  return rows.length;
+}
+
+// =========================================================
+// Helpers: Dompet (A1:F1)
+// wallet_id, name, type, balance, color, updated_at
+// =========================================================
+
+function getOrCreateDompetSheet(ss) {
+  let sheet = ss.getSheetByName(SHEET_DOMPET);
+  if (!sheet) {
+    sheet = ss.insertSheet(SHEET_DOMPET);
+    sheet.getRange(1, 1, 1, 6).setValues([
+      ['wallet_id', 'name', 'type', 'balance', 'color', 'updated_at'],
+    ]);
+  }
+  return sheet;
+}
+
+function formatWalletRow(w) {
+  return [
+    String(w.wallet_id || w.id || ''),
+    String(w.name || ''),
+    String(w.type || 'bank'),
+    Math.round(Number(w.balance) || 0),
+    String(w.color || '#0F172A'),
+    String(w.updated_at || new Date().toISOString()),
+  ];
+}
+
+function upsertWallets(ss, items) {
+  if (!items || items.length === 0) return 0;
+  const sheet = getOrCreateDompetSheet(ss);
+  const idMap = buildIdRowMap(sheet);
+  let count = 0;
+
+  for (let i = 0; i < items.length; i++) {
+    const w = items[i];
+    const id = String((w && (w.wallet_id || w.id)) || '');
+    if (!id) continue;
+
+    const rowValues = formatWalletRow(w);
+    const targetRow = idMap[id] || findFirstEmptyRowInColA(sheet);
+
+    sheet.getRange(targetRow, 1, 1, 6).setValues([rowValues]);
+    sheet.getRange(targetRow, 4).setNumberFormat('#,##0');
+    idMap[id] = targetRow;
+    count++;
+  }
+
+  return count;
+}
+
+function deleteWalletById(ss, walletId) {
+  if (!walletId) return false;
+  const sheet = ss.getSheetByName(SHEET_DOMPET);
+  if (!sheet) return false;
+
+  const idMap = buildIdRowMap(sheet);
+  const row = idMap[String(walletId)];
+  if (!row) return false;
+
+  sheet.deleteRow(row);
+  return true;
+}
+
+function replaceAllWallets(ss, items) {
+  const sheet = getOrCreateDompetSheet(ss);
+  const lastRow = sheet.getLastRow();
+  if (lastRow > 1) {
+    sheet.getRange(2, 1, lastRow - 1, 6).clearContent();
+  }
+
+  if (!items || items.length === 0) return 0;
+  const rows = items
+    .filter((w) => w && (w.wallet_id || w.id))
+    .map(formatWalletRow);
+  if (rows.length === 0) return 0;
+
+  sheet.getRange(2, 1, rows.length, 6).setValues(rows);
+  sheet.getRange(2, 4, rows.length, 1).setNumberFormat('#,##0');
   return rows.length;
 }
 

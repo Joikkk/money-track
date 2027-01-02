@@ -6,6 +6,7 @@ import type {
   ParseResult,
   PaymentMethod,
   TransactionType,
+  Wallet,
 } from './types';
 
 const EWALLET_PATTERN =
@@ -363,14 +364,184 @@ function cleanDescription(text: string, fallback: string): string {
   return cleaned || normalizeWhitespace(fallback);
 }
 
+const GENERIC_WALLET_WORDS = new Set([
+  'bank',
+  'dompet',
+  'kartu',
+  'rekening',
+  'rek',
+  'saldo',
+  'akun',
+  'wallet',
+  'e-wallet',
+  'ewallet',
+]);
+
+interface WalletMatch {
+  wallet: Wallet;
+  alias: string;
+  index: number;
+}
+
+function buildWalletAliases(wallet: Wallet): string[] {
+  const aliases = new Set<string>();
+  const cleanName = normalizeWhitespace(wallet.name).toLowerCase();
+  if (cleanName) aliases.add(cleanName);
+
+  const tokens = cleanName.split(/\s+/).filter(Boolean);
+  if (tokens.length > 1) {
+    for (const token of tokens) {
+      if (token.length >= 3 && !GENERIC_WALLET_WORDS.has(token)) {
+        aliases.add(token);
+      }
+    }
+  }
+
+  if (wallet.type === 'cash') {
+    aliases.add('cash');
+    aliases.add('tunai');
+  }
+  if (cleanName.includes('shopeepay')) aliases.add('spay');
+  if (cleanName.includes('seabank')) aliases.add('sea');
+
+  return Array.from(aliases);
+}
+
+function findWalletMatches(text: string, wallets: Wallet[]): WalletMatch[] {
+  const activeWallets = wallets.filter((w) => !w.archived_at);
+  if (activeWallets.length === 0) return [];
+
+  const lower = text.toLowerCase();
+  const candidates: Array<WalletMatch & { length: number }> = [];
+
+  for (const wallet of activeWallets) {
+    const aliases = buildWalletAliases(wallet);
+    for (const alias of aliases) {
+      const re = new RegExp(`\\b${escapeRegExp(alias)}\\b`, 'i');
+      const m = re.exec(lower);
+      if (m) {
+        candidates.push({
+          wallet,
+          alias,
+          index: m.index,
+          length: alias.length,
+        });
+      }
+    }
+  }
+
+  // Prefer longest alias match per wallet, then sort by position in text
+  const bestByWallet = new Map<string, WalletMatch & { length: number }>();
+  for (const cand of candidates) {
+    const prev = bestByWallet.get(cand.wallet.id);
+    if (!prev || cand.length > prev.length) {
+      bestByWallet.set(cand.wallet.id, cand);
+    }
+  }
+
+  return Array.from(bestByWallet.values()).sort((a, b) => {
+    if (a.index !== b.index) return a.index - b.index;
+    return b.length - a.length;
+  });
+}
+
+function stripWalletAlias(text: string, alias: string | null): string {
+  if (!alias) return text;
+  const re = new RegExp(`\\b${escapeRegExp(alias)}\\b`, 'i');
+  return normalizeWhitespace(text.replace(re, ' '));
+}
+
+function extractPrimaryWallet(
+  prePmText: string,
+  postPmText: string,
+  wallets: Wallet[]
+): { walletId: string | null; walletName: string | null; rest: string } {
+  const matches = findWalletMatches(prePmText, wallets);
+  if (matches.length === 0) {
+    return { walletId: null, walletName: null, rest: postPmText };
+  }
+  // Pick longest alias match (most specific)
+  const best = [...matches].sort((a, b) => b.alias.length - a.alias.length)[0];
+  return {
+    walletId: best.wallet.id,
+    walletName: best.wallet.name,
+    rest: stripWalletAlias(postPmText, best.alias),
+  };
+}
+
+function extractTransferWallets(
+  text: string,
+  wallets: Wallet[]
+): {
+  walletId: string | null;
+  walletName: string | null;
+  destinationWalletId: string | null;
+  destinationWalletName: string | null;
+} {
+  const activeWallets = wallets.filter((w) => !w.archived_at);
+  const matches = findWalletMatches(text, activeWallets);
+
+  // Tarik tunai / tarik cash -> destination is Cash wallet, source is other matched wallet
+  if (/\b(?:tarik\s+tunai|tarik\s+cash)\b/i.test(text)) {
+    const cashWallet = activeWallets.find((w) => w.type === 'cash') ?? null;
+    const sourceMatch = matches.find((m) => m.wallet.id !== cashWallet?.id) ?? null;
+    return {
+      walletId: sourceMatch?.wallet.id ?? null,
+      walletName: sourceMatch?.wallet.name ?? null,
+      destinationWalletId: cashWallet?.id ?? null,
+      destinationWalletName: cashWallet?.name ?? null,
+    };
+  }
+
+  // Top up / isi saldo -> e-wallet (or first wallet after topup) is destination, other is source
+  if (TOPUP_PATTERN.test(text)) {
+    const destMatch =
+      matches.find((m) => m.wallet.type === 'e-wallet') ?? matches[0] ?? null;
+    const sourceMatch =
+      matches.find((m) => m.wallet.id !== destMatch?.wallet.id) ?? null;
+    return {
+      walletId: sourceMatch?.wallet.id ?? null,
+      walletName: sourceMatch?.wallet.name ?? null,
+      destinationWalletId: destMatch?.wallet.id ?? null,
+      destinationWalletName: destMatch?.wallet.name ?? null,
+    };
+  }
+
+  if (matches.length >= 2) {
+    return {
+      walletId: matches[0].wallet.id,
+      walletName: matches[0].wallet.name,
+      destinationWalletId: matches[1].wallet.id,
+      destinationWalletName: matches[1].wallet.name,
+    };
+  }
+
+  if (matches.length === 1) {
+    return {
+      walletId: matches[0].wallet.id,
+      walletName: matches[0].wallet.name,
+      destinationWalletId: null,
+      destinationWalletName: null,
+    };
+  }
+
+  return {
+    walletId: null,
+    walletName: null,
+    destinationWalletId: null,
+    destinationWalletName: null,
+  };
+}
+
 /**
- * Deterministic chat input parser per PRD v3.2 Section 4.
+ * Deterministic chat input parser per PRD v3.2 Section 4 + Wallet detection.
  */
 export function parseChatInput(
   rawInput: string,
   categories: Category[],
   keywords: CategoryKeyword[],
-  todayWib: string = getTodayWib()
+  todayWib: string = getTodayWib(),
+  wallets: Wallet[] = []
 ): ParseResult {
   const segments = splitMultiItems(rawInput);
   if (segments.length === 0) {
@@ -392,6 +563,7 @@ export function parseChatInput(
 
     // 1. Pindah Dana (checked FIRST; skips payment_method & category)
     if (isPindahDana(working)) {
+      const transferWallets = extractTransferWallets(working, wallets);
       const { amount, rest } = extractSingleAmount(working);
       const description = cleanDescription(rest, working);
       items.push({
@@ -401,6 +573,7 @@ export function parseChatInput(
         description,
         rawInput: seg,
         paymentMethod: null,
+        ...transferWallets,
         txDate,
         categoryId: null,
         categoryName: null,
@@ -415,7 +588,12 @@ export function parseChatInput(
     // 2. Check Split Bill / Talangin
     const talanginRe = new RegExp(`\\b${TALANGIN_WORD}\\b`, 'i');
     if (talanginRe.test(working)) {
-      const { paymentMethod, rest: noPm } = extractPaymentMethod(working);
+      const { paymentMethod, rest: noPmRaw } = extractPaymentMethod(working);
+      const { walletId, walletName, rest: noPm } = extractPrimaryWallet(
+        working,
+        noPmRaw,
+        wallets
+      );
       const splitRe = new RegExp(
         `^(.*?)\\s+((?:rp\\.?\\s*)?\\d+(?:[.,]\\d+)*(?:\\s*(?:ribu|rb|k|juta|jt|m))?)\\s+${TALANGIN_WORD}\\s+((?:rp\\.?\\s*)?\\d+(?:[.,]\\d+)*(?:\\s*(?:ribu|rb|k|juta|jt|m))?)(.*)$`,
         'i'
@@ -441,6 +619,10 @@ export function parseChatInput(
               description: desc,
               rawInput: seg,
               paymentMethod,
+              walletId,
+              walletName,
+              destinationWalletId: null,
+              destinationWalletName: null,
               txDate,
               ...cat,
               splitGroupId: null,
@@ -457,6 +639,10 @@ export function parseChatInput(
               description: desc,
               rawInput: seg,
               paymentMethod,
+              walletId,
+              walletName,
+              destinationWalletId: null,
+              destinationWalletName: null,
               txDate,
               ...cat,
               splitGroupId: null,
@@ -475,6 +661,10 @@ export function parseChatInput(
             description: desc,
             rawInput: seg,
             paymentMethod,
+            walletId,
+            walletName,
+            destinationWalletId: null,
+            destinationWalletName: null,
             txDate,
             ...cat,
             splitGroupId,
@@ -487,6 +677,10 @@ export function parseChatInput(
             description: `${desc} (talangin)`,
             rawInput: seg,
             paymentMethod,
+            walletId,
+            walletName,
+            destinationWalletId: null,
+            destinationWalletName: null,
             txDate,
             ...cat,
             splitGroupId,
@@ -509,6 +703,10 @@ export function parseChatInput(
         description: desc,
         rawInput: seg,
         paymentMethod,
+        walletId,
+        walletName,
+        destinationWalletId: null,
+        destinationWalletName: null,
         txDate,
         ...cat,
         splitGroupId: null,
@@ -526,8 +724,13 @@ export function parseChatInput(
       }
     }
 
-    // 4. Extract payment method
-    const { paymentMethod, rest: withoutPm } = extractPaymentMethod(working);
+    // 4. Extract payment method & source wallet
+    const { paymentMethod, rest: withoutPmRaw } = extractPaymentMethod(working);
+    const { walletId, walletName, rest: withoutPm } = extractPrimaryWallet(
+      working,
+      withoutPmRaw,
+      wallets
+    );
 
     // 5. Extract amount
     const { amount, rest: withoutAmount } = extractSingleAmount(withoutPm);
@@ -545,6 +748,10 @@ export function parseChatInput(
       description,
       rawInput: seg,
       paymentMethod,
+      walletId,
+      walletName,
+      destinationWalletId: null,
+      destinationWalletName: null,
       txDate,
       ...cat,
       splitGroupId: null,

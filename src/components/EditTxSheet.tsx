@@ -19,6 +19,8 @@ export function EditTxSheet() {
   const [amountStr, setAmountStr] = useState('');
   const [description, setDescription] = useState('');
   const [categoryId, setCategoryId] = useState('');
+  const [walletId, setWalletId] = useState('');
+  const [destinationWalletId, setDestinationWalletId] = useState('');
   const [txDate, setTxDate] = useState('');
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod | ''>('');
   const [isReimbursed, setIsReimbursed] = useState(false);
@@ -28,6 +30,7 @@ export function EditTxSheet() {
   const [error, setError] = useState<string | null>(null);
 
   const activeCategories = (data?.categories ?? []).filter((c) => !c.archived_at);
+  const activeWallets = (data?.wallets ?? []).filter((w) => !w.archived_at);
 
   useEffect(() => {
     if (!editingTx) return;
@@ -35,6 +38,8 @@ export function EditTxSheet() {
     setAmountStr(String(editingTx.amount));
     setDescription(editingTx.description);
     setCategoryId(editingTx.category_id ?? activeCategories[0]?.id ?? '');
+    setWalletId(editingTx.wallet_id ?? '');
+    setDestinationWalletId(editingTx.destination_wallet_id ?? '');
     setTxDate(editingTx.tx_date);
     setPaymentMethod(editingTx.payment_method ?? '');
     setIsReimbursed(editingTx.is_reimbursed);
@@ -60,6 +65,10 @@ export function EditTxSheet() {
       setError('Pilih kategori terlebih dahulu.');
       return;
     }
+    if (type === 'pindah_dana' && walletId && destinationWalletId && walletId === destinationWalletId) {
+      setError('Dompet sumber dan tujuan tidak boleh sama.');
+      return;
+    }
 
     setSaving(true);
     setError(null);
@@ -69,6 +78,8 @@ export function EditTxSheet() {
         amount,
         description: description.trim(),
         category_id: type === 'pindah_dana' ? null : categoryId,
+        wallet_id: walletId || null,
+        destination_wallet_id: type === 'pindah_dana' ? destinationWalletId || null : null,
         payment_method: type === 'pindah_dana' ? null : paymentMethod || null,
         tx_date: txDate,
         is_reimbursed: type === 'talangin' ? isReimbursed : false,
@@ -221,6 +232,64 @@ export function EditTxSheet() {
                   ))}
                 </select>
               </div>
+            </div>
+          )}
+
+          {(activeWallets.length > 0 || editingTx?.wallet_id || editingTx?.destination_wallet_id) && (
+            <div className={`grid grid-cols-1 gap-3 ${type === 'pindah_dana' ? 'sm:grid-cols-2' : ''}`}>
+              <div>
+                <label htmlFor="edit-tx-wallet" className="mb-1.5 block text-xs font-medium text-[var(--ink-secondary)]">
+                  {type === 'income' ? 'Dompet tujuan (opsional)' : 'Dompet sumber (opsional)'}
+                </label>
+                <select
+                  id="edit-tx-wallet"
+                  value={walletId}
+                  onChange={(e) => setWalletId(e.target.value)}
+                  className="h-11 w-full rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3 text-sm text-[var(--ink-primary)]"
+                >
+                  <option value="">Tidak dipilih</option>
+                  {activeWallets.map((w) => (
+                    <option key={w.id} value={w.id}>
+                      {w.name}
+                    </option>
+                  ))}
+                  {editingTx?.wallet_id &&
+                    !activeWallets.some((w) => w.id === editingTx.wallet_id) && (
+                      <option value={editingTx.wallet_id}>
+                        {data?.wallets.find((w) => w.id === editingTx.wallet_id)?.name ??
+                          'Dompet diarsipkan'}
+                      </option>
+                    )}
+                </select>
+              </div>
+
+              {type === 'pindah_dana' && (
+                <div>
+                  <label htmlFor="edit-tx-dest-wallet" className="mb-1.5 block text-xs font-medium text-[var(--ink-secondary)]">
+                    Dompet tujuan
+                  </label>
+                  <select
+                    id="edit-tx-dest-wallet"
+                    value={destinationWalletId}
+                    onChange={(e) => setDestinationWalletId(e.target.value)}
+                    className="h-11 w-full rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3 text-sm text-[var(--ink-primary)]"
+                  >
+                    <option value="">Pilih tujuan</option>
+                    {activeWallets.map((w) => (
+                      <option key={w.id} value={w.id}>
+                        {w.name}
+                      </option>
+                    ))}
+                    {editingTx?.destination_wallet_id &&
+                      !activeWallets.some((w) => w.id === editingTx.destination_wallet_id) && (
+                        <option value={editingTx.destination_wallet_id}>
+                          {data?.wallets.find((w) => w.id === editingTx.destination_wallet_id)?.name ??
+                            'Dompet diarsipkan'}
+                        </option>
+                      )}
+                  </select>
+                </div>
+              )}
             </div>
           )}
 

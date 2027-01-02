@@ -3,9 +3,10 @@
 import { Suspense, useMemo, useState } from 'react';
 import dynamic from 'next/dynamic';
 import { useSearchParams } from 'next/navigation';
-import { CheckCircle2, Download, HandCoins } from 'lucide-react';
+import { CalendarDays, CheckCircle2, Download, HandCoins, List } from 'lucide-react';
 import { AppShell } from '@/components/AppShell';
 import { MonthSwitcher } from '@/components/MonthSwitcher';
+import { RekapCalendar } from '@/components/RekapCalendar';
 import { TransactionRow } from '@/components/TransactionRow';
 import type { WeeklyBarPoint } from '@/components/WeeklyBarChart';
 
@@ -52,6 +53,7 @@ function RekapContent() {
   const [tab, setTab] = useState<RekapTab>(
     ['harian', 'mingguan', 'talangin'].includes(initialTab) ? initialTab : 'harian'
   );
+  const [harianView, setHarianView] = useState<'list' | 'calendar'>('list');
   const [typeFilter, setTypeFilter] = useState<TransactionType | 'all'>('all');
   const [selectedWeek, setSelectedWeek] = useState<number | null>(null);
   const [markingId, setMarkingId] = useState<string | null>(null);
@@ -62,6 +64,11 @@ function RekapContent() {
   const catMap = useMemo(
     () => new Map((data?.categories ?? []).map((c) => [c.id, c])),
     [data?.categories]
+  );
+
+  const walletMap = useMemo(
+    () => new Map((data?.wallets ?? []).map((w) => [w.id, w])),
+    [data?.wallets]
   );
 
   const dailyGroups = useMemo(() => {
@@ -243,35 +250,81 @@ function RekapContent() {
           <div className="h-64 animate-pulse rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)]" />
         ) : tab === 'harian' ? (
           <section className="space-y-4">
-            <div className="flex flex-wrap items-center gap-1.5">
-              <button
-                type="button"
-                onClick={() => setTypeFilter('all')}
-                className={
-                  typeFilter === 'all'
-                    ? 'h-10 rounded-xl bg-[var(--accent-primary)] px-3.5 text-xs font-semibold text-[var(--accent-on-primary)]'
-                    : 'h-10 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3.5 text-xs font-medium text-[var(--ink-secondary)] hover:bg-[var(--bg-subtle)]'
-                }
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div
+                role="group"
+                aria-label="Mode tampilan harian"
+                className="inline-flex rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-1"
               >
-                Semua
-              </button>
-              {TRANSACTION_TYPES.map((t) => (
                 <button
-                  key={t}
                   type="button"
-                  onClick={() => setTypeFilter(t)}
+                  onClick={() => setHarianView('list')}
+                  aria-pressed={harianView === 'list'}
                   className={
-                    typeFilter === t
-                      ? 'h-10 rounded-xl bg-[var(--accent-primary)] px-3.5 text-xs font-semibold text-[var(--accent-on-primary)]'
-                      : 'h-10 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3.5 text-xs font-medium text-[var(--ink-secondary)] hover:bg-[var(--bg-subtle)]'
+                    harianView === 'list'
+                      ? 'inline-flex h-9 items-center gap-1.5 rounded-lg bg-[var(--accent-primary)] px-3 text-xs font-semibold text-[var(--accent-on-primary)]'
+                      : 'inline-flex h-9 items-center gap-1.5 rounded-lg px-3 text-xs font-medium text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]'
                   }
                 >
-                  {TRANSACTION_TYPE_LABELS[t]}
+                  <List className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>List</span>
                 </button>
-              ))}
+                <button
+                  type="button"
+                  onClick={() => setHarianView('calendar')}
+                  aria-pressed={harianView === 'calendar'}
+                  className={
+                    harianView === 'calendar'
+                      ? 'inline-flex h-9 items-center gap-1.5 rounded-lg bg-[var(--accent-primary)] px-3 text-xs font-semibold text-[var(--accent-on-primary)]'
+                      : 'inline-flex h-9 items-center gap-1.5 rounded-lg px-3 text-xs font-medium text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]'
+                  }
+                >
+                  <CalendarDays className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Kalender</span>
+                </button>
+              </div>
+
+              {harianView === 'list' && (
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setTypeFilter('all')}
+                    className={
+                      typeFilter === 'all'
+                        ? 'h-10 rounded-xl bg-[var(--accent-primary)] px-3.5 text-xs font-semibold text-[var(--accent-on-primary)]'
+                        : 'h-10 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3.5 text-xs font-medium text-[var(--ink-secondary)] hover:bg-[var(--bg-subtle)]'
+                    }
+                  >
+                    Semua
+                  </button>
+                  {TRANSACTION_TYPES.map((t) => (
+                    <button
+                      key={t}
+                      type="button"
+                      onClick={() => setTypeFilter(t)}
+                      className={
+                        typeFilter === t
+                          ? 'h-10 rounded-xl bg-[var(--accent-primary)] px-3.5 text-xs font-semibold text-[var(--accent-on-primary)]'
+                          : 'h-10 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3.5 text-xs font-medium text-[var(--ink-secondary)] hover:bg-[var(--bg-subtle)]'
+                      }
+                    >
+                      {TRANSACTION_TYPE_LABELS[t]}
+                    </button>
+                  ))}
+                </div>
+              )}
             </div>
 
-            {dailyGroups.length === 0 ? (
+            {harianView === 'calendar' ? (
+              <RekapCalendar
+                periodMonth={periodMonth}
+                todayWib={todayWib}
+                transactions={data?.transactions ?? []}
+                catMap={catMap}
+                walletMap={walletMap}
+                onSelectTx={setEditingTx}
+              />
+            ) : dailyGroups.length === 0 ? (
               <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-6 py-12 text-center">
                 <p className="text-sm font-medium text-[var(--ink-primary)]">
                   Tidak ada transaksi
@@ -301,6 +354,12 @@ function RekapContent() {
                           key={tx.id}
                           tx={tx}
                           category={tx.category_id ? catMap.get(tx.category_id) : undefined}
+                          walletName={tx.wallet_id ? walletMap.get(tx.wallet_id)?.name : undefined}
+                          destinationWalletName={
+                            tx.destination_wallet_id
+                              ? walletMap.get(tx.destination_wallet_id)?.name
+                              : undefined
+                          }
                           showDate={false}
                           onSelect={setEditingTx}
                         />

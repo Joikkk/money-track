@@ -8,6 +8,8 @@ import type { Category, Transaction } from '@/lib/types';
 interface TransactionRowProps {
   tx: Transaction;
   category?: Category;
+  walletName?: string;
+  destinationWalletName?: string;
   showDate?: boolean;
   onSelect: (tx: Transaction) => void;
 }
@@ -15,6 +17,8 @@ interface TransactionRowProps {
 export function TransactionRow({
   tx,
   category,
+  walletName,
+  destinationWalletName,
   showDate = true,
   onSelect,
 }: TransactionRowProps) {
@@ -30,6 +34,12 @@ export function TransactionRow({
       : isTalangin
         ? 'text-[var(--status-info)]'
         : 'text-[var(--ink-primary)]';
+
+  const walletBadge = isPindah
+    ? walletName || destinationWalletName
+      ? `${walletName ?? '?'} → ${destinationWalletName ?? '?'}`
+      : null
+    : walletName ?? null;
 
   return (
     <button
@@ -81,6 +91,11 @@ export function TransactionRow({
 
           <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-[var(--ink-muted)]">
             <span>{isPindah ? 'Pindah Dana' : (category?.name ?? 'Lainnya')}</span>
+            {walletBadge && (
+              <span className="rounded bg-[var(--bg-subtle)] px-1.5 py-0.5 text-[11px] font-medium text-[var(--ink-primary)]">
+                {walletBadge}
+              </span>
+            )}
             {tx.payment_method && (
               <span className="rounded bg-[var(--bg-subtle)] px-1.5 py-0.5 text-[11px] font-medium text-[var(--ink-secondary)]">
                 {tx.payment_method}

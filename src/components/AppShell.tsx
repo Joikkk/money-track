@@ -10,6 +10,7 @@ import {
   PieChart,
   Settings,
   Sun,
+  Wallet,
   X,
 } from 'lucide-react';
 import type { ReactNode } from 'react';
@@ -19,6 +20,7 @@ import { useWorkspace } from './WorkspaceProvider';
 
 const NAV_ITEMS = [
   { href: '/', label: 'Home', icon: Home },
+  { href: '/dompet', label: 'Dompet', icon: Wallet },
   { href: '/budget', label: 'Budget', icon: PieChart },
   { href: '/rekap', label: 'Rekap', icon: BarChart3 },
   { href: '/settings', label: 'Pengaturan', icon: Settings },
@@ -109,7 +111,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         aria-label="Navigasi bawah"
         className="pb-safe fixed inset-x-0 bottom-0 z-30 border-t border-[var(--border-subtle)] bg-[var(--bg-surface)] md:hidden"
       >
-        <div className="mx-auto grid max-w-lg grid-cols-4">
+        <div className="mx-auto grid max-w-lg grid-cols-5">
           {NAV_ITEMS.map((item) => {
             const active = pathname === item.href;
             const Icon = item.icon;

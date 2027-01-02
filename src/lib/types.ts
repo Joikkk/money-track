@@ -56,10 +56,38 @@ export interface Budget {
   created_at?: string;
 }
 
+export type WalletType = 'bank' | 'e-wallet' | 'cash';
+
+export const WALLET_TYPES: readonly WalletType[] = [
+  'bank',
+  'e-wallet',
+  'cash',
+] as const;
+
+export const WALLET_TYPE_LABELS: Record<WalletType, string> = {
+  bank: 'Bank',
+  'e-wallet': 'E-Wallet',
+  cash: 'Cash',
+};
+
+export interface Wallet {
+  id: string;
+  user_id: string;
+  name: string;
+  type: WalletType;
+  balance: number;
+  color: string;
+  archived_at: string | null;
+  created_at?: string;
+  updated_at?: string;
+}
+
 export interface Transaction {
   id: string;
   user_id: string;
   category_id: string | null;
+  wallet_id?: string | null;
+  destination_wallet_id?: string | null;
   type: TransactionType;
   amount: number;
   description: string;
@@ -79,6 +107,10 @@ export interface ParsedItem {
   description: string;
   rawInput: string;
   paymentMethod: PaymentMethod | null;
+  walletId: string | null;
+  walletName: string | null;
+  destinationWalletId: string | null;
+  destinationWalletName: string | null;
   txDate: string; // YYYY-MM-DD
   categoryId: string | null;
   categoryName: string | null;

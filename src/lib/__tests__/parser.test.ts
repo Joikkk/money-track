@@ -200,4 +200,60 @@ describe('parseChatInput', () => {
     expect(noAmount.items[0].amount).toBeNull();
     expect(noAmount.items[0].validationError).toBeTruthy();
   });
+
+  it('detects source and destination wallets alongside payment methods', () => {
+    const WALLETS = [
+      { id: 'w-bca', user_id: 'u1', name: 'BCA', type: 'bank' as const, balance: 1000000, color: '#0060AF', archived_at: null },
+      { id: 'w-krom', user_id: 'u1', name: 'Krom Bank', type: 'bank' as const, balance: 500000, color: '#6D28D9', archived_at: null },
+      { id: 'w-gopay', user_id: 'u1', name: 'GoPay', type: 'e-wallet' as const, balance: 200000, color: '#00AA13', archived_at: null },
+      { id: 'w-cash', user_id: 'u1', name: 'Cash', type: 'cash' as const, balance: 150000, color: '#10B981', archived_at: null },
+    ];
+
+    const qrisBca = parseChatInput('makan 50rb qris bca', CATEGORIES, KEYWORDS, TODAY, WALLETS);
+    expect(qrisBca.canAutoSave).toBe(true);
+    expect(qrisBca.items[0]).toMatchObject({
+      amount: 50000,
+      paymentMethod: 'QRIS',
+      walletId: 'w-bca',
+      walletName: 'BCA',
+      description: 'makan',
+    });
+
+    const qrisKrom = parseChatInput('kopi 20rb qris krom', CATEGORIES, KEYWORDS, TODAY, WALLETS);
+    expect(qrisKrom.canAutoSave).toBe(true);
+    expect(qrisKrom.items[0]).toMatchObject({
+      amount: 20000,
+      paymentMethod: 'QRIS',
+      walletId: 'w-krom',
+      walletName: 'Krom Bank',
+      description: 'kopi',
+    });
+
+    const cashTx = parseChatInput('nasi 25rb cash', CATEGORIES, KEYWORDS, TODAY, WALLETS);
+    expect(cashTx.items[0]).toMatchObject({
+      amount: 25000,
+      paymentMethod: 'Cash',
+      walletId: 'w-cash',
+      walletName: 'Cash',
+      description: 'nasi',
+    });
+
+    const topup = parseChatInput('top up gopay 100k bca', CATEGORIES, KEYWORDS, TODAY, WALLETS);
+    expect(topup.canAutoSave).toBe(true);
+    expect(topup.items[0]).toMatchObject({
+      type: 'pindah_dana',
+      amount: 100000,
+      walletId: 'w-bca',
+      destinationWalletId: 'w-gopay',
+    });
+
+    const tarik = parseChatInput('tarik tunai 500k bca', CATEGORIES, KEYWORDS, TODAY, WALLETS);
+    expect(tarik.canAutoSave).toBe(true);
+    expect(tarik.items[0]).toMatchObject({
+      type: 'pindah_dana',
+      amount: 500000,
+      walletId: 'w-bca',
+      destinationWalletId: 'w-cash',
+    });
+  });
 });

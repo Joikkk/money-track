@@ -28,10 +28,17 @@ export function ManualTxSheet({ open, onClose }: ManualTxSheetProps) {
     [data?.categories]
   );
 
+  const activeWallets = useMemo(
+    () => (data?.wallets ?? []).filter((w) => !w.archived_at),
+    [data?.wallets]
+  );
+
   const [type, setType] = useState<TransactionType>('expense');
   const [amountStr, setAmountStr] = useState('');
   const [description, setDescription] = useState('');
   const [categoryId, setCategoryId] = useState('');
+  const [walletId, setWalletId] = useState('');
+  const [destinationWalletId, setDestinationWalletId] = useState('');
   const [txDate, setTxDate] = useState(todayWib);
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod | ''>('');
   const [saving, setSaving] = useState(false);
@@ -42,6 +49,8 @@ export function ManualTxSheet({ open, onClose }: ManualTxSheetProps) {
     setType('expense');
     setAmountStr('');
     setDescription('');
+    setWalletId('');
+    setDestinationWalletId('');
     setTxDate(todayWib);
     setPaymentMethod('');
     setError(null);
@@ -76,6 +85,10 @@ export function ManualTxSheet({ open, onClose }: ManualTxSheetProps) {
       setError('Deskripsi wajib diisi.');
       return;
     }
+    if (type === 'pindah_dana' && walletId && destinationWalletId && walletId === destinationWalletId) {
+      setError('Dompet sumber dan tujuan tidak boleh sama.');
+      return;
+    }
 
     const fallbackCat = getFallbackCategory(activeCategories);
     const resolvedCatId =
@@ -94,6 +107,8 @@ export function ManualTxSheet({ open, onClose }: ManualTxSheetProps) {
             description: description.trim(),
             raw_input: `[manual] ${description.trim()} ${amount}`,
             category_id: resolvedCatId,
+            wallet_id: walletId || null,
+            destination_wallet_id: type === 'pindah_dana' ? destinationWalletId || null : null,
             payment_method: type === 'pindah_dana' ? null : paymentMethod || null,
             tx_date: txDate,
           },
@@ -226,6 +241,50 @@ export function ManualTxSheet({ open, onClose }: ManualTxSheetProps) {
                 ))}
               </select>
             </div>
+          </div>
+        )}
+
+        {activeWallets.length > 0 && (
+          <div className={`grid grid-cols-1 gap-3 ${type === 'pindah_dana' ? 'sm:grid-cols-2' : ''}`}>
+            <div>
+              <label htmlFor="manual-wallet" className="mb-1.5 block text-xs font-medium text-[var(--ink-secondary)]">
+                {type === 'income' ? 'Dompet tujuan (opsional)' : 'Dompet sumber (opsional)'}
+              </label>
+              <select
+                id="manual-wallet"
+                value={walletId}
+                onChange={(e) => setWalletId(e.target.value)}
+                className="h-11 w-full rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3 text-sm text-[var(--ink-primary)]"
+              >
+                <option value="">Tidak dipilih</option>
+                {activeWallets.map((w) => (
+                  <option key={w.id} value={w.id}>
+                    {w.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            {type === 'pindah_dana' && (
+              <div>
+                <label htmlFor="manual-dest-wallet" className="mb-1.5 block text-xs font-medium text-[var(--ink-secondary)]">
+                  Dompet tujuan
+                </label>
+                <select
+                  id="manual-dest-wallet"
+                  value={destinationWalletId}
+                  onChange={(e) => setDestinationWalletId(e.target.value)}
+                  className="h-11 w-full rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3 text-sm text-[var(--ink-primary)]"
+                >
+                  <option value="">Pilih tujuan</option>
+                  {activeWallets.map((w) => (
+                    <option key={w.id} value={w.id}>
+                      {w.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
           </div>
         )}
 

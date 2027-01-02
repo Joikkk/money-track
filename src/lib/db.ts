@@ -8,6 +8,8 @@ import type {
   PaymentMethod,
   Transaction,
   TransactionType,
+  Wallet,
+  WalletType,
 } from './types';
 
 export interface WorkspacePayload {
@@ -16,6 +18,7 @@ export interface WorkspacePayload {
   categories: Category[];
   keywords: CategoryKeyword[];
   budgets: Budget[];
+  wallets: Wallet[];
   transactions: Transaction[];
   openTalangin: Transaction[];
 }
@@ -237,7 +240,7 @@ export async function fetchWorkspaceData(periodMonth: string): Promise<Workspace
   const startDate = periodMonth;
   const endDate = getMonthEndDate(periodMonth);
 
-  // Fire all 5 primary queries in parallel immediately (embedding budget_categories)
+  // Fire all 6 primary queries in parallel immediately (embedding budget_categories)
   const fetchBudgets = () =>
     supabase
       .from('budgets')
@@ -245,7 +248,7 @@ export async function fetchWorkspaceData(periodMonth: string): Promise<Workspace
       .eq('user_id', user.id)
       .eq('period_month', periodMonth);
 
-  const [catResInitial, kwResInitial, budgetResInitial, txRes, talanginRes] =
+  const [catResInitial, kwResInitial, budgetResInitial, txRes, talanginRes, walletRes] =
     await Promise.all([
       supabase
         .from('categories')
@@ -274,6 +277,11 @@ export async function fetchWorkspaceData(periodMonth: string): Promise<Workspace
         .eq('is_reimbursed', false)
         .order('tx_date', { ascending: false })
         .order('created_at', { ascending: false }),
+      supabase
+        .from('wallets')
+        .select('*')
+        .eq('user_id', user.id)
+        .order('name', { ascending: true }),
     ]);
 
   let catData = catResInitial.data;
@@ -284,6 +292,21 @@ export async function fetchWorkspaceData(periodMonth: string): Promise<Workspace
   if (kwResInitial.error) throw kwResInitial.error;
   if (txRes.error) throw txRes.error;
   if (talanginRes.error) throw talanginRes.error;
+
+  // Backward-compatible fallback if migration 0006 (wallets) is not yet applied
+  const wallets: Wallet[] = walletRes.error
+    ? []
+    : ((walletRes.data ?? []) as Array<Record<string, unknown>>).map((w) => ({
+        id: String(w.id),
+        user_id: String(w.user_id),
+        name: String(w.name),
+        type: w.type as WalletType,
+        balance: Number(w.balance ?? 0),
+        color: String(w.color ?? '#0F172A'),
+        archived_at: (w.archived_at as string | null) ?? null,
+        created_at: w.created_at as string | undefined,
+        updated_at: w.updated_at as string | undefined,
+      }));
 
   // Backward-compatible fallback if migration 0004 (budget_categories) is not yet applied
   if (budgetResInitial.error) {
@@ -353,6 +376,7 @@ export async function fetchWorkspaceData(periodMonth: string): Promise<Workspace
     categories: sortCategories((catData ?? []) as Category[]),
     keywords: (kwData ?? []) as CategoryKeyword[],
     budgets: budgetRows.map(mapBudgetRow),
+    wallets,
     transactions: (txRes.data ?? []).map((t) => ({
       ...t,
       amount: Number(t.amount),
@@ -387,6 +411,8 @@ export interface NewTransactionInput {
   description: string;
   raw_input: string;
   category_id: string | null;
+  wallet_id?: string | null;
+  destination_wallet_id?: string | null;
   payment_method: PaymentMethod | null;
   tx_date: string;
   is_reimbursed?: boolean;
@@ -434,7 +460,7 @@ export async function insertTransactions(
     if (r.type !== 'pindah_dana' && !categoryId) {
       throw new Error('Kategori belum tersedia. Muat ulang halaman lalu coba lagi.');
     }
-    return {
+    const row: Record<string, unknown> = {
       user_id: resolvedUid,
       type: r.type,
       amount: Math.round(r.amount),
@@ -448,6 +474,11 @@ export async function insertTransactions(
         r.type === 'talangin' && r.is_reimbursed ? new Date().toISOString() : null,
       split_group_id: r.split_group_id ?? null,
     };
+    if (r.wallet_id) row.wallet_id = r.wallet_id;
+    if (r.type === 'pindah_dana' && r.destination_wallet_id) {
+      row.destination_wallet_id = r.destination_wallet_id;
+    }
+    return row;
   });
 
   const { data, error } = await supabase.from('transactions').insert(payload).select('*');
@@ -472,8 +503,13 @@ export async function updateTransaction(
     updateBody.payment_method = null;
     updateBody.is_reimbursed = false;
     updateBody.reimbursed_at = null;
-  } else if (patch.is_reimbursed !== undefined) {
-    updateBody.reimbursed_at = patch.is_reimbursed ? new Date().toISOString() : null;
+  } else {
+    if (nextType !== undefined) {
+      updateBody.destination_wallet_id = null;
+    }
+    if (patch.is_reimbursed !== undefined) {
+      updateBody.reimbursed_at = patch.is_reimbursed ? new Date().toISOString() : null;
+    }
   }
 
   if (typeof patch.amount === 'number') {
@@ -739,4 +775,124 @@ export async function removeCategoryRpc(categoryId: string): Promise<void> {
     p_category_id: categoryId,
   });
   if (error) throw new Error(error.message);
+}
+
+export async function saveWallet(params: {
+  userId?: string;
+  existingId?: string;
+  name: string;
+  type: WalletType;
+  balance: number;
+  color: string;
+  existingWallets: Wallet[];
+}): Promise<Wallet> {
+  const resolvedUid = await resolveAuthenticatedUserId(params.userId);
+  const supabase = createClient();
+  const trimmedName = params.name.trim();
+  if (!trimmedName) throw new Error('Nama dompet wajib diisi.');
+  const roundedBalance = Math.round(params.balance);
+
+  let savedRow: Record<string, unknown>;
+
+  if (params.existingId) {
+    const { data, error } = await supabase
+      .from('wallets')
+      .update({
+        name: trimmedName,
+        type: params.type,
+        balance: roundedBalance,
+        color: params.color,
+        updated_at: new Date().toISOString(),
+      })
+      .eq('id', params.existingId)
+      .select('*')
+      .single();
+    if (error) {
+      throw new Error(
+        error.message.includes('wallets')
+          ? 'Tabel wallets belum ada. Jalankan migrasi 0006_wallets_and_balance_sync.sql di Supabase.'
+          : error.message
+      );
+    }
+    savedRow = data as Record<string, unknown>;
+  } else {
+    const archivedMatch = params.existingWallets.find(
+      (w) => w.archived_at && w.name.toLowerCase() === trimmedName.toLowerCase()
+    );
+    if (archivedMatch) {
+      const { data, error } = await supabase
+        .from('wallets')
+        .update({
+          name: trimmedName,
+          type: params.type,
+          balance: roundedBalance,
+          color: params.color,
+          archived_at: null,
+          updated_at: new Date().toISOString(),
+        })
+        .eq('id', archivedMatch.id)
+        .select('*')
+        .single();
+      if (error) throw new Error(error.message);
+      savedRow = data as Record<string, unknown>;
+    } else {
+      const { data, error } = await supabase
+        .from('wallets')
+        .insert({
+          user_id: resolvedUid,
+          name: trimmedName,
+          type: params.type,
+          balance: roundedBalance,
+          color: params.color,
+        })
+        .select('*')
+        .single();
+      if (error) {
+        throw new Error(
+          error.message.includes('wallets')
+            ? 'Tabel wallets belum ada. Jalankan migrasi 0006_wallets_and_balance_sync.sql di Supabase.'
+            : error.message
+        );
+      }
+      savedRow = data as Record<string, unknown>;
+    }
+  }
+
+  const wallet: Wallet = {
+    id: String(savedRow.id),
+    user_id: String(savedRow.user_id),
+    name: String(savedRow.name),
+    type: savedRow.type as WalletType,
+    balance: Number(savedRow.balance ?? 0),
+    color: String(savedRow.color ?? '#0F172A'),
+    archived_at: (savedRow.archived_at as string | null) ?? null,
+    created_at: savedRow.created_at as string | undefined,
+    updated_at: savedRow.updated_at as string | undefined,
+  };
+
+  triggerSheetsSync({ action: 'upsert_wallet', wallet });
+  return wallet;
+}
+
+export async function archiveOrDeleteWallet(walletId: string): Promise<'deleted' | 'archived'> {
+  const supabase = createClient();
+  const { count } = await supabase
+    .from('transactions')
+    .select('id', { count: 'exact', head: true })
+    .or(`wallet_id.eq.${walletId},destination_wallet_id.eq.${walletId}`);
+
+  if (count && count > 0) {
+    const { error } = await supabase
+      .from('wallets')
+      .update({ archived_at: new Date().toISOString(), updated_at: new Date().toISOString() })
+      .eq('id', walletId);
+    if (error) throw new Error(error.message);
+    triggerSheetsSync({ action: 'delete_wallet', wallet_id: walletId });
+    return 'archived';
+  }
+
+  const { error } = await supabase.from('wallets').delete().eq('id', walletId);
+  if (error) throw new Error(error.message);
+  triggerSheetsSync({ action: 'delete_wallet', wallet_id: walletId });
+  return 'deleted';
 }

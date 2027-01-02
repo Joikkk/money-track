@@ -33,6 +33,11 @@ export default function HomePage() {
     [data?.categories]
   );
 
+  const walletMap = useMemo(
+    () => new Map((data?.wallets ?? []).map((w) => [w.id, w])),
+    [data?.wallets]
+  );
+
   const recentTxs = (data?.transactions ?? []).slice(0, 12);
   const openTalanginTotal = (data?.openTalangin ?? []).reduce((acc, t) => acc + t.amount, 0);
 
@@ -320,6 +325,12 @@ export default function HomePage() {
                       key={tx.id}
                       tx={tx}
                       category={tx.category_id ? catMap.get(tx.category_id) : undefined}
+                      walletName={tx.wallet_id ? walletMap.get(tx.wallet_id)?.name : undefined}
+                      destinationWalletName={
+                        tx.destination_wallet_id
+                          ? walletMap.get(tx.destination_wallet_id)?.name
+                          : undefined
+                      }
                       onSelect={setEditingTx}
                     />
                   ))}

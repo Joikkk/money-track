@@ -6,6 +6,8 @@ export type SheetsSyncAction =
   | 'delete_transaction'
   | 'upsert_budget'
   | 'delete_budget'
+  | 'upsert_wallet'
+  | 'delete_wallet'
   | 'full_sync';
 
 interface IncomingTx {
@@ -14,6 +16,10 @@ interface IncomingTx {
   type: string;
   category?: string;
   category_id?: string | null;
+  wallet_id?: string | null;
+  destination_wallet_id?: string | null;
+  source_wallet?: string;
+  destination_wallet?: string;
   description: string;
   amount: number;
   payment_method?: string | null;
@@ -33,14 +39,28 @@ interface IncomingBudget {
   amount_limit: number;
 }
 
+interface IncomingWallet {
+  id?: string;
+  wallet_id?: string;
+  name: string;
+  type: string;
+  balance: number;
+  color?: string;
+  archived_at?: string | null;
+  updated_at?: string;
+}
+
 interface SyncRequestBody {
   action: SheetsSyncAction;
   id?: string;
   budget_id?: string;
+  wallet_id?: string;
   transaction?: IncomingTx;
   transactions?: IncomingTx[];
   budget?: IncomingBudget;
   budgets?: IncomingBudget[];
+  wallet?: IncomingWallet;
+  wallets?: IncomingWallet[];
 }
 
 export async function POST(request: NextRequest) {
@@ -77,16 +97,25 @@ export async function POST(request: NextRequest) {
       'delete_transaction',
       'upsert_budget',
       'delete_budget',
+      'upsert_wallet',
+      'delete_wallet',
       'full_sync',
     ].includes(action)
   ) {
     return NextResponse.json({ ok: false, error: 'Invalid action' }, { status: 400 });
   }
 
-  // Resolve category name map under user's RLS session when needed
+  // Resolve category & wallet name maps under user's RLS session when needed
   const needsCategories =
     action === 'upsert_transaction' || action === 'upsert_budget' || action === 'full_sync';
+  const needsWallets =
+    action === 'upsert_transaction' ||
+    action === 'delete_transaction' ||
+    action === 'full_sync';
+
   const catNameById = new Map<string, string>();
+  const walletNameById = new Map<string, string>();
+  let activeWalletsSnapshot: IncomingWallet[] = [];
 
   if (needsCategories) {
     const { data: cats } = await supabase
@@ -95,6 +124,20 @@ export async function POST(request: NextRequest) {
       .eq('user_id', user.id);
     for (const c of (cats ?? []) as Array<{ id: string; name: string }>) {
       catNameById.set(c.id, c.name);
+    }
+  }
+
+  if (needsWallets) {
+    const { data: walletRows, error: walletErr } = await supabase
+      .from('wallets')
+      .select('id, name, type, balance, color, archived_at, updated_at')
+      .eq('user_id', user.id)
+      .order('name', { ascending: true });
+    if (!walletErr && walletRows) {
+      for (const w of walletRows as IncomingWallet[]) {
+        if (w.id) walletNameById.set(w.id, w.name);
+      }
+      activeWalletsSnapshot = (walletRows as IncomingWallet[]).filter((w) => !w.archived_at);
     }
   }
 
@@ -112,6 +155,13 @@ export async function POST(request: NextRequest) {
     is_reimbursed: Boolean(tx.is_reimbursed),
     raw_input: tx.raw_input ?? '',
     created_at: tx.created_at ?? '',
+    source_wallet:
+      tx.source_wallet ?? (tx.wallet_id ? walletNameById.get(tx.wallet_id) ?? '' : ''),
+    destination_wallet:
+      tx.type === 'pindah_dana'
+        ? tx.destination_wallet ??
+          (tx.destination_wallet_id ? walletNameById.get(tx.destination_wallet_id) ?? '' : '')
+        : '',
   });
 
   const normalizeBudget = (b: IncomingBudget) => {
@@ -140,6 +190,15 @@ export async function POST(request: NextRequest) {
     };
   };
 
+  const normalizeWallet = (w: IncomingWallet) => ({
+    wallet_id: w.wallet_id || w.id || '',
+    name: String(w.name || '').trim(),
+    type: String(w.type || 'bank'),
+    balance: Math.round(Number(w.balance) || 0),
+    color: String(w.color || '#0F172A'),
+    updated_at: w.updated_at || new Date().toISOString(),
+  });
+
   let outbound: Record<string, unknown>;
 
   if (action === 'upsert_transaction') {
@@ -152,12 +211,14 @@ export async function POST(request: NextRequest) {
       secret: webhookSecret,
       action,
       transactions: list.map(normalizeTx),
+      wallets: activeWalletsSnapshot.map(normalizeWallet),
     };
   } else if (action === 'delete_transaction') {
     outbound = {
       secret: webhookSecret,
       action,
       id: body.id,
+      wallets: activeWalletsSnapshot.map(normalizeWallet),
     };
   } else if (action === 'upsert_budget') {
     const list = body.budgets ? body.budgets : body.budget ? [body.budget] : [];
@@ -172,8 +233,21 @@ export async function POST(request: NextRequest) {
       action,
       budget_id: body.budget_id || body.id,
     };
+  } else if (action === 'upsert_wallet') {
+    const list = body.wallets ? body.wallets : body.wallet ? [body.wallet] : [];
+    outbound = {
+      secret: webhookSecret,
+      action,
+      wallets: list.map(normalizeWallet),
+    };
+  } else if (action === 'delete_wallet') {
+    outbound = {
+      secret: webhookSecret,
+      action,
+      wallet_id: body.wallet_id || body.id,
+    };
   } else {
-    // full_sync: pull all user transactions and budgets from Supabase
+    // full_sync: pull all user transactions, budgets, and active wallets from Supabase
     const [txRes, budgetRes] = await Promise.all([
       supabase
         .from('transactions')
@@ -211,6 +285,7 @@ export async function POST(request: NextRequest) {
       action: 'full_sync',
       transactions: txs,
       budgets,
+      wallets: activeWalletsSnapshot.map(normalizeWallet),
     };
   }
 
