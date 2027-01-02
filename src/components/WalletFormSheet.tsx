@@ -13,24 +13,19 @@ import { ConfirmDialog, SheetDialog } from './SheetDialog';
 import { useWorkspace } from './WorkspaceProvider';
 
 const WALLET_COLORS = [
-  '#0060AF', // BCA Blue
-  '#0F766E', // SeaBank / Teal
-  '#6D28D9', // Krom / Violet
-  '#00AA13', // GoPay Green
-  '#EA580C', // ShopeePay Orange
-  '#10B981', // Cash Emerald
-  '#0F172A', // Slate Dark
+  '#0060AF', // Blue (BCA)
+  '#0EA5E9', // Sky Blue
+  '#0F766E', // Teal
+  '#00AA13', // Green (GoPay)
+  '#10B981', // Emerald (Cash)
+  '#EAB308', // Yellow (Bank Jago)
+  '#EA580C', // Orange (ShopeePay / SeaBank)
+  '#EF4444', // Red
   '#E11D48', // Rose
+  '#6D28D9', // Violet (Krom / OVO)
+  '#4F46E5', // Indigo
+  '#0F172A', // Slate Dark
 ] as const;
-
-const QUICK_WALLET_PRESETS: Array<{ name: string; type: WalletType; color: string }> = [
-  { name: 'BCA', type: 'bank', color: '#0060AF' },
-  { name: 'Krom Bank', type: 'bank', color: '#6D28D9' },
-  { name: 'SeaBank', type: 'bank', color: '#EA580C' },
-  { name: 'GoPay', type: 'e-wallet', color: '#00AA13' },
-  { name: 'ShopeePay', type: 'e-wallet', color: '#EA580C' },
-  { name: 'Cash', type: 'cash', color: '#10B981' },
-];
 
 interface WalletFormSheetProps {
   open: boolean;
@@ -142,35 +137,6 @@ export function WalletFormSheet({
         subtitle="Kelola rekening bank, e-wallet, atau uang tunai."
       >
         <form onSubmit={handleSubmit} noValidate className="space-y-4">
-          {!editingWallet && (
-            <div>
-              <p className="mb-1.5 text-xs font-medium text-[var(--ink-secondary)]">
-                Pilih cepat
-              </p>
-              <div className="flex flex-wrap gap-1.5">
-                {QUICK_WALLET_PRESETS.map((preset) => (
-                  <button
-                    key={preset.name}
-                    type="button"
-                    onClick={() => {
-                      setName(preset.name);
-                      setType(preset.type);
-                      setColor(preset.color);
-                    }}
-                    className="inline-flex h-9 items-center gap-1.5 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-3 text-xs font-medium text-[var(--ink-secondary)] transition-colors hover:border-[var(--border-strong)] hover:text-[var(--ink-primary)]"
-                  >
-                    <span
-                      className="h-2 w-2 rounded-full"
-                      style={{ backgroundColor: preset.color }}
-                      aria-hidden="true"
-                    />
-                    {preset.name}
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
-
           <div>
             <label
               htmlFor="wallet-name"
