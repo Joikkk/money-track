@@ -447,8 +447,16 @@ function findWalletMatches(text: string, wallets: Wallet[]): WalletMatch[] {
 
 function stripWalletAlias(text: string, alias: string | null): string {
   if (!alias) return text;
-  const re = new RegExp(`\\b${escapeRegExp(alias)}\\b`, 'i');
-  return normalizeWhitespace(text.replace(re, ' '));
+  const withWallet = new RegExp(
+    `(?:\\b(?:pakai|pake|via|dengan|dgn|dari)\\s+)?\\b${escapeRegExp(alias)}\\b`,
+    'i'
+  );
+  let next = normalizeWhitespace(text.replace(withWallet, ' '));
+  // If extractPaymentMethod already removed the wallet word (e.g. "GoPay"), strip the dangling preposition
+  next = normalizeWhitespace(
+    next.replace(/\b(?:pakai|pake|via|dengan|dgn|dari)\s*$/i, ' ')
+  );
+  return next;
 }
 
 function extractPrimaryWallet(

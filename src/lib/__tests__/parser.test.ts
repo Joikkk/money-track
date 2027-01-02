@@ -255,5 +255,22 @@ describe('parseChatInput', () => {
       walletId: 'w-bca',
       destinationWalletId: 'w-cash',
     });
+
+    const pakaiKrom = parseChatInput('Bayar kos 1.4jt pakai Krom', CATEGORIES, KEYWORDS, TODAY, WALLETS);
+    expect(pakaiKrom.items[0]).toMatchObject({
+      amount: 1400000,
+      walletId: 'w-krom',
+      walletName: 'Krom Bank',
+      description: 'Bayar kos',
+    });
+
+    const pakaiGopay = parseChatInput('Google Pro 86rb pakai GoPay', CATEGORIES, KEYWORDS, TODAY, WALLETS);
+    expect(pakaiGopay.items[0]).toMatchObject({
+      amount: 86000,
+      paymentMethod: 'E-Wallet',
+      walletId: 'w-gopay',
+      walletName: 'GoPay',
+      description: 'Google Pro',
+    });
   });
 });

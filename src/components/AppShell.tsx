@@ -20,8 +20,8 @@ import { useWorkspace } from './WorkspaceProvider';
 
 const NAV_ITEMS = [
   { href: '/', label: 'Home', icon: Home },
-  { href: '/dompet', label: 'Dompet', icon: Wallet },
   { href: '/budget', label: 'Budget', icon: PieChart },
+  { href: '/dompet', label: 'Dompet', icon: Wallet },
   { href: '/rekap', label: 'Rekap', icon: BarChart3 },
   { href: '/settings', label: 'Pengaturan', icon: Settings },
 ] as const;

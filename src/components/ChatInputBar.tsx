@@ -24,12 +24,25 @@ interface ChatInputBarProps {
   onOpenManual: () => void;
 }
 
-const QUICK_CHIPS = [
-  'Bayar kos 1.4jt',
-  'Google Pro 86rb',
-  'Spotify 29,9rb',
-  'Token listrik 100rb',
-] as const;
+interface QuickChip {
+  label: string;
+  value: string;
+}
+
+function buildQuickChips(wallets: Array<{ name: string; archived_at: string | null }>): QuickChip[] {
+  const active = wallets.filter((w) => !w.archived_at);
+  const kromName =
+    active.find((w) => w.name.toLowerCase().includes('krom'))?.name ?? 'Krom';
+  const gopayName =
+    active.find((w) => w.name.toLowerCase().includes('gopay'))?.name ?? 'GoPay';
+
+  return [
+    { label: 'Bayar kos 1.4jt', value: `Bayar kos 1.4jt pakai ${kromName}` },
+    { label: 'Google Pro 86rb', value: `Google Pro 86rb pakai ${gopayName}` },
+    { label: 'Spotify 29,9rb', value: `Spotify 29,9rb pakai ${gopayName}` },
+    { label: 'Token listrik 100rb', value: 'Token listrik 100rb' },
+  ];
+}
 
 function suggestKeyword(description: string): string {
   const words = description
@@ -57,6 +70,8 @@ export function ChatInputBar({ onOpenManual }: ChatInputBarProps) {
     [data?.wallets]
   );
 
+  const quickChips = useMemo(() => buildQuickChips(activeWallets), [activeWallets]);
+
   const walletById = useMemo(
     () => new Map(activeWallets.map((w) => [w.id, w])),
     [activeWallets]
@@ -66,6 +81,24 @@ export function ChatInputBar({ onOpenManual }: ChatInputBarProps) {
     () => getFallbackCategory(activeCategories),
     [activeCategories]
   );
+
+  const walletRequired = activeWallets.length > 0;
+
+  const isMissingWallet = (item: {
+    type: string;
+    walletId: string | null;
+    destinationWalletId: string | null;
+  }) => {
+    if (!walletRequired) return false;
+    if (!item.walletId) return true;
+    if (
+      item.type === 'pindah_dana' &&
+      (!item.destinationWalletId || item.destinationWalletId === item.walletId)
+    ) {
+      return true;
+    }
+    return false;
+  };
 
   const liveHint = useMemo(() => {
     if (!input.trim() || drafts) return null;
@@ -80,20 +113,30 @@ export function ChatInputBar({ onOpenManual }: ChatInputBarProps) {
     if (res.items.length === 1) {
       const it = res.items[0];
       if (!it.amount) return 'Tambahkan nominal agar bisa disimpan';
+      const resolvedWalletId = it.walletId ?? (defaultWalletId || null);
       const resolvedWalletName =
-        it.walletName ?? (defaultWalletId ? walletById.get(defaultWalletId)?.name ?? null : null);
+        it.walletName ?? (resolvedWalletId ? walletById.get(resolvedWalletId)?.name ?? null : null);
+      const missingWallet = isMissingWallet({
+        type: it.type,
+        walletId: resolvedWalletId,
+        destinationWalletId: it.destinationWalletId,
+      });
       const walletLabel =
         it.type === 'pindah_dana' && (resolvedWalletName || it.destinationWalletName)
           ? ` · ${resolvedWalletName ?? '?'} → ${it.destinationWalletName ?? '?'}`
           : resolvedWalletName
             ? ` · ${resolvedWalletName}`
             : '';
+      if (missingWallet) {
+        return `${it.categoryName ?? 'Pindah Dana'} — pilih dompet sebelum simpan`;
+      }
       return res.canAutoSave
         ? `${it.categoryName ?? 'Pindah Dana'}${walletLabel} · ${formatRupiah(it.amount)}`
         : `${it.categoryName ?? 'Tanpa Kategori'}${walletLabel} — pratinjau sebelum simpan`;
     }
     return `${res.items.length} item siap diproses`;
-  }, [data, input, drafts, todayWib, activeWallets, defaultWalletId, walletById]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [data, input, drafts, todayWib, activeWallets, defaultWalletId, walletById, walletRequired]);
 
   async function handleParseAndSubmit() {
     const trimmed = input.trim();
@@ -104,7 +147,15 @@ export function ChatInputBar({ onOpenManual }: ChatInputBarProps) {
     const result = parseChatInput(trimmed, categories, keywords, todayWib, activeWallets);
     if (result.items.length === 0) return;
 
-    if (result.canAutoSave) {
+    const hasMissingWallet = result.items.some((item) =>
+      isMissingWallet({
+        type: item.type,
+        walletId: item.walletId ?? (defaultWalletId || null),
+        destinationWalletId: item.destinationWalletId,
+      })
+    );
+
+    if (result.canAutoSave && !hasMissingWallet) {
       setSubmitting(true);
       try {
         const uid = await resolveAuthenticatedUserId(data?.userId);
@@ -194,7 +245,13 @@ export function ChatInputBar({ onOpenManual }: ChatInputBarProps) {
   const canConfirmDrafts =
     drafts !== null &&
     drafts.length > 0 &&
-    drafts.every((d) => d.amount !== null && d.amount > 0 && !d.validationError);
+    drafts.every(
+      (d) =>
+        d.amount !== null &&
+        d.amount > 0 &&
+        !d.validationError &&
+        !isMissingWallet(d)
+    );
 
   async function handleConfirmDrafts() {
     if (!drafts || !canConfirmDrafts || submitting) return;
@@ -386,58 +443,33 @@ export function ChatInputBar({ onOpenManual }: ChatInputBarProps) {
                   </div>
                 )}
                 {activeWallets.length > 0 && (
-                  <div className="mt-2.5 grid grid-cols-1 gap-2 sm:grid-cols-2">
-                    <div className="flex items-center gap-2">
-                      <label
-                        htmlFor={`wallet-${item.tempId}`}
-                        className="shrink-0 text-xs font-medium text-[var(--ink-secondary)]"
-                      >
-                        {item.type === 'income' ? 'Masuk ke' : 'Sumber'}
-                      </label>
-                      <select
-                        id={`wallet-${item.tempId}`}
-                        value={item.walletId ?? ''}
-                        onChange={(e) =>
-                          updateDraft(item.tempId, {
-                            walletId: e.target.value || null,
-                            walletName: e.target.value
-                              ? walletById.get(e.target.value)?.name ?? null
-                              : null,
-                          })
-                        }
-                        className="h-10 flex-1 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface)] px-2.5 text-xs font-medium text-[var(--ink-primary)]"
-                      >
-                        <option value="">Tanpa dompet</option>
-                        {activeWallets.map((w) => (
-                          <option key={w.id} value={w.id}>
-                            {w.name}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-
-                    {item.type === 'pindah_dana' && (
+                  <div className="mt-2.5 space-y-1.5">
+                    <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                       <div className="flex items-center gap-2">
                         <label
-                          htmlFor={`dest-wallet-${item.tempId}`}
+                          htmlFor={`wallet-${item.tempId}`}
                           className="shrink-0 text-xs font-medium text-[var(--ink-secondary)]"
                         >
-                          Tujuan
+                          {item.type === 'income' ? 'Masuk ke' : 'Sumber'}
                         </label>
                         <select
-                          id={`dest-wallet-${item.tempId}`}
-                          value={item.destinationWalletId ?? ''}
+                          id={`wallet-${item.tempId}`}
+                          value={item.walletId ?? ''}
                           onChange={(e) =>
                             updateDraft(item.tempId, {
-                              destinationWalletId: e.target.value || null,
-                              destinationWalletName: e.target.value
+                              walletId: e.target.value || null,
+                              walletName: e.target.value
                                 ? walletById.get(e.target.value)?.name ?? null
                                 : null,
                             })
                           }
-                          className="h-10 flex-1 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface)] px-2.5 text-xs font-medium text-[var(--ink-primary)]"
+                          className={`h-10 flex-1 rounded-xl border bg-[var(--bg-surface)] px-2.5 text-xs font-medium text-[var(--ink-primary)] ${
+                            !item.walletId
+                              ? 'border-[var(--status-danger)]'
+                              : 'border-[var(--border-strong)]'
+                          }`}
                         >
-                          <option value="">Pilih tujuan</option>
+                          <option value="">Pilih dompet *</option>
                           {activeWallets.map((w) => (
                             <option key={w.id} value={w.id}>
                               {w.name}
@@ -445,6 +477,53 @@ export function ChatInputBar({ onOpenManual }: ChatInputBarProps) {
                           ))}
                         </select>
                       </div>
+
+                      {item.type === 'pindah_dana' && (
+                        <div className="flex items-center gap-2">
+                          <label
+                            htmlFor={`dest-wallet-${item.tempId}`}
+                            className="shrink-0 text-xs font-medium text-[var(--ink-secondary)]"
+                          >
+                            Tujuan
+                          </label>
+                          <select
+                            id={`dest-wallet-${item.tempId}`}
+                            value={item.destinationWalletId ?? ''}
+                            onChange={(e) =>
+                              updateDraft(item.tempId, {
+                                destinationWalletId: e.target.value || null,
+                                destinationWalletName: e.target.value
+                                  ? walletById.get(e.target.value)?.name ?? null
+                                  : null,
+                              })
+                            }
+                            className={`h-10 flex-1 rounded-xl border bg-[var(--bg-surface)] px-2.5 text-xs font-medium text-[var(--ink-primary)] ${
+                              !item.destinationWalletId ||
+                              item.destinationWalletId === item.walletId
+                                ? 'border-[var(--status-danger)]'
+                                : 'border-[var(--border-strong)]'
+                            }`}
+                          >
+                            <option value="">Pilih tujuan *</option>
+                            {activeWallets.map((w) => (
+                              <option key={w.id} value={w.id}>
+                                {w.name}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                      )}
+                    </div>
+
+                    {isMissingWallet(item) && (
+                      <p className="flex items-center gap-1 text-xs font-medium text-[var(--status-danger)]">
+                        <AlertCircle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                        {!item.walletId
+                          ? 'Wajib pilih dompet sumber sebelum menyimpan.'
+                          : item.destinationWalletId === item.walletId
+                            ? 'Dompet sumber dan tujuan tidak boleh sama.'
+                            : 'Wajib pilih dompet tujuan untuk pindah dana.'}
+                      </p>
                     )}
                   </div>
                 )}
@@ -498,14 +577,14 @@ export function ChatInputBar({ onOpenManual }: ChatInputBarProps) {
               {liveHint}
             </span>
           ) : (
-            QUICK_CHIPS.map((chip) => (
+            quickChips.map((chip) => (
               <button
-                key={chip}
+                key={chip.label}
                 type="button"
-                onClick={() => setInput(chip)}
+                onClick={() => setInput(chip.value)}
                 className="inline-flex h-8 shrink-0 items-center rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 text-xs font-medium text-[var(--ink-secondary)] transition-colors hover:border-[var(--border-strong)] hover:text-[var(--ink-primary)]"
               >
-                {chip}
+                {chip.label}
               </button>
             ))
           )}

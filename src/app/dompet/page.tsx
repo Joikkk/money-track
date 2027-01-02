@@ -3,9 +3,12 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
   Banknote,
+  ChevronLeft,
+  ChevronRight,
   CreditCard,
   Eye,
   EyeOff,
+  GripVertical,
   Landmark,
   LayoutGrid,
   List,
@@ -16,6 +19,7 @@ import {
 import { AppShell } from '@/components/AppShell';
 import { WalletFormSheet } from '@/components/WalletFormSheet';
 import { useWorkspace } from '@/components/WorkspaceProvider';
+import { persistWalletOrder } from '@/lib/db';
 import { formatRupiah } from '@/lib/format';
 import { WALLET_TYPE_LABELS, type Wallet, type WalletType } from '@/lib/types';
 
@@ -33,11 +37,14 @@ function WalletTypeIcon({ type, className = 'h-4 w-4' }: { type: WalletType; cla
 }
 
 export default function DompetPage() {
-  const { data, loading } = useWorkspace();
+  const { data, loading, showToast } = useWorkspace();
   const [viewMode, setViewMode] = useState<WalletViewMode>('cards');
   const [hideBalance, setHideBalance] = useState(false);
   const [sheetOpen, setSheetOpen] = useState(false);
   const [editingWallet, setEditingWallet] = useState<Wallet | null>(null);
+  const [customOrderIds, setCustomOrderIds] = useState<string[] | null>(null);
+  const [draggingId, setDraggingId] = useState<string | null>(null);
+  const [dragOverId, setDragOverId] = useState<string | null>(null);
 
   useEffect(() => {
     try {
@@ -70,10 +77,64 @@ export default function DompetPage() {
     }
   }
 
-  const activeWallets = useMemo(
-    () => (data?.wallets ?? []).filter((w) => !w.archived_at),
-    [data?.wallets]
-  );
+  const activeWallets = useMemo(() => {
+    const base = (data?.wallets ?? []).filter((w) => !w.archived_at);
+    if (!customOrderIds || customOrderIds.length === 0) return base;
+    const byId = new Map(base.map((w) => [w.id, w]));
+    const ordered: Wallet[] = [];
+    for (const id of customOrderIds) {
+      const found = byId.get(id);
+      if (found) {
+        ordered.push(found);
+        byId.delete(id);
+      }
+    }
+    for (const leftover of byId.values()) {
+      ordered.push(leftover);
+    }
+    return ordered;
+  }, [data?.wallets, customOrderIds]);
+
+  async function applyNewOrder(nextWallets: Wallet[]) {
+    const nextIds = nextWallets.map((w) => w.id);
+    setCustomOrderIds(nextIds);
+    const { syncedToServer } = await persistWalletOrder(data?.userId, nextIds);
+    if (!syncedToServer) {
+      showToast({
+        text: 'Urutan disimpan lokal (sinkron server menyusul setelah migrasi 0007).',
+      });
+    }
+  }
+
+  function moveWalletByOffset(index: number, delta: -1 | 1) {
+    const target = index + delta;
+    if (target < 0 || target >= activeWallets.length) return;
+    const next = [...activeWallets];
+    const [moved] = next.splice(index, 1);
+    next.splice(target, 0, moved);
+    void applyNewOrder(next);
+  }
+
+  function handleDropOnWallet(targetId: string) {
+    if (!draggingId || draggingId === targetId) {
+      setDraggingId(null);
+      setDragOverId(null);
+      return;
+    }
+    const fromIdx = activeWallets.findIndex((w) => w.id === draggingId);
+    const toIdx = activeWallets.findIndex((w) => w.id === targetId);
+    if (fromIdx === -1 || toIdx === -1) {
+      setDraggingId(null);
+      setDragOverId(null);
+      return;
+    }
+    const next = [...activeWallets];
+    const [moved] = next.splice(fromIdx, 1);
+    next.splice(toIdx, 0, moved);
+    setDraggingId(null);
+    setDragOverId(null);
+    void applyNewOrder(next);
+  }
 
   const totalBalance = useMemo(
     () => activeWallets.reduce((sum, w) => sum + w.balance, 0),
@@ -238,58 +299,137 @@ export default function DompetPage() {
             </button>
           </section>
         ) : viewMode === 'cards' ? (
-          <section className="grid grid-cols-1 gap-3 sm:grid-cols-2" aria-label="Daftar kartu dompet">
-            {activeWallets.map((wallet) => (
-              <button
-                key={wallet.id}
-                type="button"
-                onClick={() => openEditWallet(wallet)}
-                className="group relative flex flex-col justify-between overflow-hidden rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5 text-left transition-colors hover:border-[var(--border-strong)]"
-              >
-                <span
-                  className="absolute inset-x-0 top-0 h-1.5"
-                  style={{ backgroundColor: wallet.color }}
-                  aria-hidden="true"
-                />
-                <div className="flex w-full items-start justify-between gap-3 pt-1">
-                  <div className="min-w-0">
-                    <span className="inline-flex items-center gap-1 rounded-full bg-[var(--bg-subtle)] px-2.5 py-0.5 text-[11px] font-medium text-[var(--ink-secondary)]">
-                      <WalletTypeIcon type={wallet.type} className="h-3 w-3" />
-                      {WALLET_TYPE_LABELS[wallet.type]}
-                    </span>
-                    <h2 className="mt-2 truncate text-base font-bold text-[var(--ink-primary)]">
-                      {wallet.name}
-                    </h2>
-                  </div>
-
-                  <span
-                    className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-white shadow-xs"
-                    style={{ backgroundColor: wallet.color }}
-                    aria-hidden="true"
+          <section className="space-y-2.5" aria-label="Daftar kartu dompet">
+            {activeWallets.length > 1 && (
+              <p className="text-xs text-[var(--ink-muted)]">
+                Geser kartu atau ketuk panah untuk mengatur urutan dompet.
+              </p>
+            )}
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              {activeWallets.map((wallet, index) => {
+                const isDragging = draggingId === wallet.id;
+                const isDragOver = dragOverId === wallet.id && draggingId !== wallet.id;
+                return (
+                  <article
+                    key={wallet.id}
+                    draggable={activeWallets.length > 1}
+                    onDragStart={(e) => {
+                      setDraggingId(wallet.id);
+                      e.dataTransfer.effectAllowed = 'move';
+                      e.dataTransfer.setData('text/plain', wallet.id);
+                    }}
+                    onDragOver={(e) => {
+                      if (!draggingId || draggingId === wallet.id) return;
+                      e.preventDefault();
+                      e.dataTransfer.dropEffect = 'move';
+                      if (dragOverId !== wallet.id) setDragOverId(wallet.id);
+                    }}
+                    onDragLeave={() => {
+                      if (dragOverId === wallet.id) setDragOverId(null);
+                    }}
+                    onDrop={(e) => {
+                      e.preventDefault();
+                      handleDropOnWallet(wallet.id);
+                    }}
+                    onDragEnd={() => {
+                      setDraggingId(null);
+                      setDragOverId(null);
+                    }}
+                    className={`group relative flex flex-col justify-between overflow-hidden rounded-2xl border bg-[var(--bg-surface)] p-5 transition-colors ${
+                      isDragOver
+                        ? 'border-[var(--ink-primary)] bg-[var(--bg-subtle)]'
+                        : 'border-[var(--border-subtle)] hover:border-[var(--border-strong)]'
+                    } ${isDragging ? 'opacity-55' : ''}`}
                   >
-                    <CreditCard className="h-4 w-4" />
-                  </span>
-                </div>
-
-                <div className="mt-6 flex items-end justify-between gap-2">
-                  <div>
-                    <p className="text-[11px] text-[var(--ink-muted)]">Saldo aktif</p>
-                    <p
-                      className={`mt-0.5 text-xl font-bold tabular-nums ${
-                        wallet.balance < 0
-                          ? 'text-[var(--status-danger)]'
-                          : 'text-[var(--ink-primary)]'
-                      }`}
+                    <span
+                      className="absolute inset-x-0 top-0 h-1.5"
+                      style={{ backgroundColor: wallet.color }}
+                      aria-hidden="true"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => openEditWallet(wallet)}
+                      className="w-full text-left"
                     >
-                      {formatAmount(wallet.balance)}
-                    </p>
-                  </div>
-                  <span className="text-[11px] font-medium text-[var(--ink-muted)] group-hover:text-[var(--ink-primary)]">
-                    Ubah
-                  </span>
-                </div>
-              </button>
-            ))}
+                      <div className="flex w-full items-start justify-between gap-3 pt-1">
+                        <div className="min-w-0">
+                          <span className="inline-flex items-center gap-1 rounded-full bg-[var(--bg-subtle)] px-2.5 py-0.5 text-[11px] font-medium text-[var(--ink-secondary)]">
+                            <WalletTypeIcon type={wallet.type} className="h-3 w-3" />
+                            {WALLET_TYPE_LABELS[wallet.type]}
+                          </span>
+                          <h2 className="mt-2 truncate text-base font-bold text-[var(--ink-primary)]">
+                            {wallet.name}
+                          </h2>
+                        </div>
+
+                        <span
+                          className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-white shadow-xs"
+                          style={{ backgroundColor: wallet.color }}
+                          aria-hidden="true"
+                        >
+                          <CreditCard className="h-4 w-4" />
+                        </span>
+                      </div>
+
+                      <div className="mt-5">
+                        <p className="text-[11px] text-[var(--ink-muted)]">Saldo aktif</p>
+                        <p
+                          className={`mt-0.5 text-xl font-bold tabular-nums ${
+                            wallet.balance < 0
+                              ? 'text-[var(--status-danger)]'
+                              : 'text-[var(--ink-primary)]'
+                          }`}
+                        >
+                          {formatAmount(wallet.balance)}
+                        </p>
+                      </div>
+                    </button>
+
+                    <div className="mt-4 flex items-center justify-between gap-2 border-t border-[var(--border-subtle)] pt-3">
+                      {activeWallets.length > 1 ? (
+                        <div className="flex items-center gap-1">
+                          <span
+                            className="hidden cursor-grab text-[var(--ink-muted)] active:cursor-grabbing sm:inline-flex"
+                            title="Seret untuk pindah posisi"
+                            aria-hidden="true"
+                          >
+                            <GripVertical className="h-4 w-4" />
+                          </span>
+                          <button
+                            type="button"
+                            disabled={index === 0}
+                            onClick={() => moveWalletByOffset(index, -1)}
+                            aria-label={`Geser ${wallet.name} ke posisi sebelumnya`}
+                            className="flex h-9 w-9 items-center justify-center rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--ink-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--ink-primary)] disabled:cursor-not-allowed disabled:opacity-35"
+                          >
+                            <ChevronLeft className="h-4 w-4" aria-hidden="true" />
+                          </button>
+                          <button
+                            type="button"
+                            disabled={index === activeWallets.length - 1}
+                            onClick={() => moveWalletByOffset(index, 1)}
+                            aria-label={`Geser ${wallet.name} ke posisi berikutnya`}
+                            className="flex h-9 w-9 items-center justify-center rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--ink-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--ink-primary)] disabled:cursor-not-allowed disabled:opacity-35"
+                          >
+                            <ChevronRight className="h-4 w-4" aria-hidden="true" />
+                          </button>
+                        </div>
+                      ) : (
+                        <span />
+                      )}
+
+                      <button
+                        type="button"
+                        onClick={() => openEditWallet(wallet)}
+                        className="inline-flex h-9 items-center rounded-lg px-2.5 text-xs font-semibold text-[var(--ink-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--ink-primary)]"
+                      >
+                        Ubah
+                      </button>
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
           </section>
         ) : (
           <section className="space-y-4" aria-label="Daftar dompet per kategori">

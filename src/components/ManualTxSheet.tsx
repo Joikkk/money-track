@@ -85,6 +85,14 @@ export function ManualTxSheet({ open, onClose }: ManualTxSheetProps) {
       setError('Deskripsi wajib diisi.');
       return;
     }
+    if (activeWallets.length > 0 && !walletId) {
+      setError('Wajib pilih dompet sumber.');
+      return;
+    }
+    if (type === 'pindah_dana' && activeWallets.length > 0 && !destinationWalletId) {
+      setError('Wajib pilih dompet tujuan untuk pindah dana.');
+      return;
+    }
     if (type === 'pindah_dana' && walletId && destinationWalletId && walletId === destinationWalletId) {
       setError('Dompet sumber dan tujuan tidak boleh sama.');
       return;

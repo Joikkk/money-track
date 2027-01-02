@@ -77,6 +77,7 @@ export interface Wallet {
   type: WalletType;
   balance: number;
   color: string;
+  sort_order?: number;
   archived_at: string | null;
   created_at?: string;
   updated_at?: string;

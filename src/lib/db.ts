@@ -294,7 +294,7 @@ export async function fetchWorkspaceData(periodMonth: string): Promise<Workspace
   if (talanginRes.error) throw talanginRes.error;
 
   // Backward-compatible fallback if migration 0006 (wallets) is not yet applied
-  const wallets: Wallet[] = walletRes.error
+  const rawWallets: Wallet[] = walletRes.error
     ? []
     : ((walletRes.data ?? []) as Array<Record<string, unknown>>).map((w) => ({
         id: String(w.id),
@@ -303,10 +303,12 @@ export async function fetchWorkspaceData(periodMonth: string): Promise<Workspace
         type: w.type as WalletType,
         balance: Number(w.balance ?? 0),
         color: String(w.color ?? '#0F172A'),
+        sort_order: typeof w.sort_order === 'number' ? w.sort_order : undefined,
         archived_at: (w.archived_at as string | null) ?? null,
         created_at: w.created_at as string | undefined,
         updated_at: w.updated_at as string | undefined,
       }));
+  const wallets = sortWallets(rawWallets, user.id);
 
   // Backward-compatible fallback if migration 0004 (budget_categories) is not yet applied
   if (budgetResInitial.error) {
@@ -895,4 +897,80 @@ export async function archiveOrDeleteWallet(walletId: string): Promise<'deleted'
   if (error) throw new Error(error.message);
   triggerSheetsSync({ action: 'delete_wallet', wallet_id: walletId });
   return 'deleted';
+}
+
+function getWalletOrderKey(userId: string): string {
+  return `mt:wallet-order:${userId}`;
+}
+
+export function readLocalWalletOrder(userId: string): string[] {
+  try {
+    if (typeof window === 'undefined') return [];
+    const raw = localStorage.getItem(getWalletOrderKey(userId));
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed.map(String) : [];
+  } catch {
+    return [];
+  }
+}
+
+export function writeLocalWalletOrder(userId: string, orderedIds: string[]): void {
+  try {
+    if (typeof window !== 'undefined') {
+      localStorage.setItem(getWalletOrderKey(userId), JSON.stringify(orderedIds));
+    }
+  } catch {
+    // ignore storage errors
+  }
+}
+
+export function sortWallets(wallets: Wallet[], userId?: string): Wallet[] {
+  const localOrder = userId ? readLocalWalletOrder(userId) : [];
+  const hasServerSort = wallets.some(
+    (w) => typeof w.sort_order === 'number' && w.sort_order !== 0
+  );
+
+  return [...wallets].sort((a, b) => {
+    if (hasServerSort) {
+      const ao = a.sort_order ?? Number.MAX_SAFE_INTEGER;
+      const bo = b.sort_order ?? Number.MAX_SAFE_INTEGER;
+      if (ao !== bo) return ao - bo;
+    }
+    if (localOrder.length > 0) {
+      const ai = localOrder.indexOf(a.id);
+      const bi = localOrder.indexOf(b.id);
+      if (ai !== -1 || bi !== -1) {
+        if (ai === -1) return 1;
+        if (bi === -1) return -1;
+        if (ai !== bi) return ai - bi;
+      }
+    }
+    return a.name.localeCompare(b.name);
+  });
+}
+
+export async function persistWalletOrder(
+  userId: string | undefined,
+  orderedIds: string[]
+): Promise<{ syncedToServer: boolean }> {
+  const resolvedUid = await resolveAuthenticatedUserId(userId);
+  writeLocalWalletOrder(resolvedUid, orderedIds);
+
+  try {
+    const supabase = createClient();
+    const results = await Promise.all(
+      orderedIds.map((id, idx) =>
+        supabase
+          .from('wallets')
+          .update({ sort_order: idx, updated_at: new Date().toISOString() })
+          .eq('id', id)
+          .eq('user_id', resolvedUid)
+      )
+    );
+    const hasError = results.some((r) => Boolean(r.error));
+    return { syncedToServer: !hasError };
+  } catch {
+    return { syncedToServer: false };
+  }
 }
